@@ -925,3 +925,196 @@ def test_impact_ionisation_with_a_gate_is_refused_before_the_solve(solves):
     code, path, words = refused(tree, solves)
     assert (code, path) == ("E-CONTRACT", "physics.dev.impact_ionisation")
     assert "['gate']" in words and "not available with gates" in words and "perpendicular to the channel" in words
+
+
+def corner_document(volts, cell="4e-08 m", collar=None, extra_features=(), extra_doping=None, size=4e-6):
+    """R4's square corner as a document: a p+ rect (1e24 m^-3) of 1 um in the corner of a 4 um square of n (3e22),
+    the anode on the left half-side of the p+ rect, the cathode on the right side (two contacts may not share a grid
+    node, so not R4's contacts: these documents need an ionising corner, not R4's numbers). ``collar``:
+    a cell size for the 0.3 um round the corner (n rects beside the p+ one, so the corner's cells are that size)."""
+    um = 1e-6
+    si = material(electron_lifetime="1e-07 s", hole_lifetime="1e-07 s", **CHYNOWETH)
+    features = [{"name": "pplus", "type": "rect", "x": 0, "y": 0, "w": um, "h": um, "material": "si",
+                 **({"element_size": collar} if collar else {})}]
+    table = {"background": doping_n(3e22), "pplus": doping(0, 1e24)}
+    if collar:
+        features += [{"name": "collar_right", "type": "rect", "x": um, "y": 0, "w": 0.3 * um, "h": 1.3 * um,
+                      "material": "si", "element_size": collar},
+                     {"name": "collar_top", "type": "rect", "x": 0, "y": um, "w": um, "h": 0.3 * um, "material": "si",
+                      "element_size": collar}]
+        table.update(collar_right=doping_n(3e22), collar_top=doping_n(3e22))
+    features += list(extra_features)
+    table.update(extra_doping or {})
+    features += [{"name": "left_half", "type": "segment", "points": [[0, 0], [0, 0.5 * um]]}]
+    tags = [{"tag": "anode_left", "select": {"boundary": {"feature": "left_half"}}}]
+    anode = {"unit": "V", "values": list(volts)}
+    physics = {"recombination": ["srh"], "bias_step": "1 V", "doping": table,
+               "impact_ionisation": [f["name"] for f in features if f["type"] == "rect"] + ["background"],
+               "contacts": {"anode": {"type": "ohmic", "boundary": "anode_left", "voltage": anode},
+                            "cathode": {"type": "ohmic", "boundary": "right", "voltage": "0 V"}}}
+    return document({"xmin": 0, "xmax": size, "ymin": 0, "ymax": size}, features, {"si": si}, physics, cell, tags=tags)
+
+
+def doping_n(n):
+    return doping(n, 0)
+
+
+def corners_of(tree):
+    """The junction corners of a document's grid (no solve), as (x, y) in um."""
+    doc = Document.from_dict(tree)
+    mesh, g = kind.semiconductor2d_mesh(doc)
+    regions, insulators, _semis = kind._regions(doc)
+    net = kind._cell_net_doping(doc, g, kind.solver_arguments(doc, mesh))
+    codes = {g.names.index(r) for r in insulators}
+    return sorted((round(g.x[i] * 1e6, 6), round(g.y[j] * 1e6, 6)) for j, i in kind.junction_corners(g, net, codes))
+
+
+def test_k2_junction_corners_by_shape():
+    """K2's shapes: the square corner has one corner; a p+ rect over the full width, two rects that together form a
+    straight edge, a corner whose cells include an insulator, and corners on the outer border have none. The mirror
+    image (n+ into p) has the same corner, and so has a corner whose other cells are undoped (D1: the port tested the
+    donor sign alone, so a p+ rect in an undoped collar had none)."""
+    um = 1e-6
+    assert corners_of(corner_document([-1.0], cell="2e-07 m")) == [(1.0, 1.0)]
+    wide = corner_document([-1.0], cell="2e-07 m")
+    wide["geometry"]["components"]["dev"]["features"][0]["w"] = 4 * um          # p+ over the full width
+    assert corners_of(wide) == []
+    joined = corner_document([-1.0], cell="2e-07 m", extra_features=[
+        {"name": "pplus_2", "type": "rect", "x": um, "y": 0, "w": um, "h": um, "material": "si"}],
+        extra_doping={"pplus_2": doping(0, 1e24)})
+    assert corners_of(joined) == [(2.0, 1.0)]                                    # (1, 1) is a straight edge now
+    oxide = corner_document([-1.0], cell="2e-07 m", extra_features=[
+        {"name": "oxide", "type": "rect", "x": um, "y": um, "w": 0.4 * um, "h": 0.4 * um, "material": "sio2"}])
+    oxide["materials"]["sio2"] = {"relative_permittivity": 3.9}
+    oxide["physics"]["dev"]["insulator_regions"] = ["oxide"]
+    oxide["physics"]["dev"]["impact_ionisation"].remove("oxide")
+    assert corners_of(oxide) == []
+    mirror = corner_document([1.0], cell="2e-07 m", extra_doping={"background": doping(0, 3e22),
+                                                                   "pplus": doping(1e24, 0)})
+    assert corners_of(mirror) == [(1.0, 1.0)]
+    for heavy in (doping(0, 1e24), doping(1e24, 0)):
+        undoped = corner_document([-1.0], cell="2e-07 m", collar="2e-07 m",
+                                  extra_doping={"pplus": heavy, "collar_right": doping(0, 0),
+                                                "collar_top": doping(0, 0)})
+        assert (1.0, 1.0) in corners_of(undoped)
+
+
+def test_a_document_without_impact_ionisation_never_reaches_the_corner_check(monkeypatch):
+    """corner_finding returns None without the ionisation table (the check runs only after a finished sweep of a
+    document that lists impact_ionisation); the injection: with a table, the same grid's corner is found."""
+    tree = corner_document([-1.0], cell="2e-07 m")
+    doc = Document.from_dict(tree)
+    mesh, _g = kind.semiconductor2d_mesh(doc)
+    args = kind.solver_arguments(doc, mesh)
+    assert args.get("impact_ionisation")
+    assert kind.corner_finding(doc, None, {k: v for k, v in args.items() if k != "impact_ionisation"}, mesh) is None
+    assert kind.junction_corners(*_corner_inputs(doc, mesh, args))
+
+
+def _corner_inputs(doc, mesh, args):
+    g = kind.grid(doc)
+    _regions, insulators, _semis = kind._regions(doc)
+    return g, kind._cell_net_doping(doc, g, args), {g.names.index(r) for r in insulators if r in g.names}
+
+
+def corner_run(volts, cell="1e-07 m", **kwargs):
+    doc = Document.from_dict(corner_document(volts, cell=cell, **kwargs))
+    return run(doc, verbose=False)
+
+
+@pytest.mark.slow
+def test_k2_no_multiplication_and_ionisation_off_are_silent_and_the_injection_is_not():
+    """K2: the corner at -5 V (multiplication estimate below 1.1) and the same document without impact ionisation are
+    silent. Injection: without the ionising condition the corner at -5 V would be reported."""
+    low = corner_run([-5.0])
+    assert low.sweep.results[0].solver["multiplication_estimate"] < 1.1
+    assert kind.corner_finding(low.doc, low.sweep, low.solver_arguments, low.mesh) is None
+    assert not [d for d in low.doc.diagnostics if "SHARP-CORNER" in d.code]
+    real = (kind.CORNER_MULTIPLICATION, kind.CORNER_ALPHA_SHARE)
+    kind.CORNER_MULTIPLICATION, kind.CORNER_ALPHA_SHARE = 0.0, 0.0
+    try:
+        assert kind.corner_finding(low.doc, low.sweep, low.solver_arguments, low.mesh) is not None
+    finally:
+        kind.CORNER_MULTIPLICATION, kind.CORNER_ALPHA_SHARE = real
+    tree = corner_document([-5.0], cell="1e-07 m")
+    tree["physics"]["dev"]["impact_ionisation"] = []
+    for key in CHYNOWETH:
+        del tree["materials"]["si"][key]
+    off = run(Document.from_dict(tree), verbose=False)
+    assert kind.corner_finding(off.doc, off.sweep, off.solver_arguments, off.mesh) is None
+
+
+@pytest.mark.slow
+def test_k1_k3_the_coarse_corner_warns_once_strict_and_accept(tmp_path, capsys, monkeypatch):
+    """The cheapest case of K1 and K3 (K1 itself, at 40 nm, is in the study): at 100 nm cells (the lighter side's
+    Debye length 23.6 nm) the corner gives W- once, at its first ionising point; --strict exits 3 on it, and accepted
+    it is acknowledged. Injection: with the Debye comparison reversed it gives I-. K2: a corner whose alpha is below
+    half of the device's largest (the peak put elsewhere) is silent."""
+    from simcase.cli import main
+    from simcase.diagnostics import unacknowledged_warnings
+    coarse = {"W-AVALANCHE-MESH": "coarse on purpose", "W-DEBYE-MESH": "coarse on purpose"}
+    tree = corner_document([-15.0, -18.0], cell="1e-07 m")
+    tree["physics"]["dev"]["accept"] = coarse
+    (tmp_path / "plain.json").write_text(json.dumps(tree), encoding="utf-8")
+    assert main(["run", "--strict", str(tmp_path / "plain.json"), "--out", str(tmp_path / "plain")]) == 3
+    capsys.readouterr()
+    summary = json.loads((tmp_path / "plain" / "summary.json").read_text(encoding="utf-8"))
+    found = [d for d in summary["diagnostics"] if d["code"] == "W-AVALANCHE-SHARP-CORNER"]
+    assert len(found) == 1 and "bias point 1 of 2" in found[0]["message"]
+    assert "Debye length of its lighter side is 2.36e-08 m (net doping 3e+22 m^-3 of region 'background'" in \
+        found[0]["message"]
+    tree["physics"]["dev"]["accept"] = {**coarse, "W-AVALANCHE-SHARP-CORNER": "a sharp corner on purpose"}
+    r = run(Document.from_dict(tree), verbose=False)
+    assert [d.code for d in r.doc.diagnostics].count("W-AVALANCHE-SHARP-CORNER") == 1
+    assert not unacknowledged_warnings(r.doc.diagnostics)
+    monkeypatch.setattr(kind, "cells_beyond_debye", lambda cell, debye: cell < debye)
+    assert kind.corner_finding(r.doc, r.sweep, r.solver_arguments, r.mesh)["code"] == "I-AVALANCHE-SHARP-CORNER"
+    monkeypatch.undo()
+    real = kind._element_alpha
+
+    def peak_elsewhere(mesh, psi, table, semis):
+        alpha = real(mesh, psi, table, semis).copy()
+        alpha[-1] = 10 * alpha.max()                                            # a far element (the top-right cell)
+        return alpha
+    monkeypatch.setattr(kind, "_element_alpha", peak_elsewhere)
+    assert kind.corner_finding(r.doc, r.sweep, r.solver_arguments, r.mesh) is None
+
+
+
+
+def test_k2_a_staircase_has_a_corner_at_each_step_and_its_words_claim_no_rounding():
+    """K2: a junction drawn as three steps of p+ rects has a corner at each step (convex and concave); the I- words
+    of more than one counted corner say the value is of the steps, not that a real corner is rounded (the builder,
+    on a finding as corner_finding gives it)."""
+    um = 1e-6
+    steps = [{"name": f"step_{k}", "type": "rect", "x": 0, "y": 0, "w": (k + 1) * 0.4 * um, "h": (3 - k) * 0.4 * um,
+              "material": "si"} for k in range(1, 3)]
+    tree = corner_document([-1.0], cell="2e-07 m", extra_features=steps,
+                           extra_doping={s["name"]: doping(0, 1e24) for s in steps})
+    tree["geometry"]["components"]["dev"]["features"][0].update(w=0.4 * um, h=1.2 * um)
+    assert corners_of(tree) == [(0.4, 0.8), (0.4, 1.2), (0.8, 0.4), (0.8, 0.8), (1.2, 0.4)]
+    found = {"code": "I-AVALANCHE-SHARP-CORNER", "point": 0, "corner": (0.8e-6, 0.8e-6), "share": 1.0, "estimate": 1.5,
+             "cell": 1e-8, "debye": 2.4e-8, "net_doping": 3e22, "region": "background", "undoped": False, "counted": 5}
+    words = kind.corner_words(found, "anode -15 V", 1)
+    assert "5 corners of the doping ionise" in words and "steps of a rounding drawn with rects" in words
+    assert "rounded, and its breakdown voltage is higher" not in words
+    one = kind.corner_words({**found, "counted": 1}, "anode -15 V", 1)
+    assert "A real junction corner is rounded" in one
+    undoped = kind.corner_words({**found, "counted": 1, "undoped": True}, "anode -15 V", 1)
+    assert "were not judged: its lighter side is undoped" in undoped and "rounded" not in undoped
+
+
+def test_a_check_that_fails_gives_w_corner_unchecked_and_keeps_the_run(monkeypatch):
+    """The corner check never loses a run: an error inside it (injected) gives W-AVALANCHE-CORNER-UNCHECKED naming
+    the error, and the run's results are those of the run without the check."""
+    tree = corner_document([-1.0], cell="2e-07 m")
+    plain = run(Document.from_dict(copy.deepcopy(tree)), verbose=False)
+
+    def broken(*_args):
+        raise ValueError("injected")
+    monkeypatch.setattr(kind, "corner_finding", broken)
+    r = run(Document.from_dict(tree), verbose=False)
+    found = [d for d in r.doc.diagnostics if d.code == "W-AVALANCHE-CORNER-UNCHECKED"]
+    assert len(found) == 1 and "ValueError: injected" in found[0].message
+    assert found[0].path == "physics.dev.impact_ionisation"
+    assert np.array_equal(r.sweep.results[0].electric_potential, plain.sweep.results[0].electric_potential)

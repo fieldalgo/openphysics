@@ -987,6 +987,9 @@ def _avalanche_resolution(doc, contacts, sweep) -> None:
 #: ionises there when its elements' alpha is at least this share of the device's largest alpha
 CORNER_MULTIPLICATION = 1.1
 CORNER_ALPHA_SHARE = 0.5
+#: a corner whose cells are larger than its Debye length counts from this share (its coarse elements average the
+#: peak field away, so its alpha reads low against a refined corner's)
+CORNER_COARSE_SHARE = 0.1
 
 
 def junction_corners(g: Grid, net, insulator_codes) -> list:
@@ -1078,7 +1081,8 @@ def corner_finding(doc, sweep, kwargs, mesh):
     Debye length of its lighter side: the first such point, and its corner of the largest share. Otherwise I-: the
     first point that counts a corner, and its corner of the largest share. None when no corner counts. Returns a
     dict: code, point (index), corner (x, y), share, estimate, cell, debye, net doping (at least 2 ni) and region of
-    the lighter side."""
+    the lighter side, undoped (the lighter side has no net doping) and counted (the corners counted at that point).
+    A corner counts from CORNER_ALPHA_SHARE, or from CORNER_COARSE_SHARE when its cells are beyond its Debye length."""
     table = kwargs.get("impact_ionisation")
     if not table:
         return None
@@ -1106,54 +1110,76 @@ def corner_finding(doc, sweep, kwargs, mesh):
         if peak <= 0:
             continue
         share = {c: float(alpha[touching[c]].max()) / peak for c in corners}
-        live = [c for c in corners if share[c] >= CORNER_ALPHA_SHARE]
+        beyond = [c for c in corners if cells_beyond_debye(cell[c], debye[c][0]) and share[c] >= CORNER_COARSE_SHARE]
+        live = [c for c in corners if share[c] >= CORNER_ALPHA_SHARE or c in beyond]
         if not live:
             continue
         if first is None:
-            first = (k, max(live, key=lambda c: share[c]), share, estimate)
-        beyond = [c for c in live if cells_beyond_debye(cell[c], debye[c][0])]
+            first = (k, max(live, key=lambda c: share[c]), share, estimate, len(live))
         if beyond:
-            coarse = (k, max(beyond, key=lambda c: share[c]), share, estimate)
+            coarse = (k, max(beyond, key=lambda c: share[c]), share, estimate, len(live))
             break
     if first is None:
         return None
-    k, (j, i), share, estimate = coarse or first
+    k, (j, i), share, estimate, counted = coarse or first
     length, density, region = debye[(j, i)]
+    around = [(j - 1, i - 1), (j - 1, i), (j, i), (j, i - 1)]
     code = "W-AVALANCHE-SHARP-CORNER" if coarse else "I-AVALANCHE-SHARP-CORNER"
     return {"code": code, "point": k, "corner": (float(g.x[i]), float(g.y[j])), "share": share[(j, i)],
-            "estimate": float(estimate), "cell": cell[(j, i)], "debye": length, "net_doping": density, "region": region}
+            "estimate": float(estimate), "cell": cell[(j, i)], "debye": length, "net_doping": density, "region": region,
+            "undoped": bool(min(abs(float(net[c])) for c in around) == 0.0), "counted": counted}
+
+
+def corner_words(found, volts, points) -> str:
+    """The corner check's message for a finding of ``corner_finding`` at a point of ``points`` whose electrode
+    potentials read ``volts``."""
+    x, y = found["corner"]
+    counted = found.get("counted", 1)
+    where = (f"bias point {found['point'] + 1} of {points} ({volts}): the junction turns a corner at "
+             f"({x:.6g}, {y:.6g}) m, where alpha is {found['share']:.3g} of the device's largest (multiplication "
+             f"estimate {found['estimate']:.4g}); its cells are {found['cell']:.3g} m and the Debye length of its "
+             f"lighter side is {found['debye']:.3g} m (net doping {found['net_doping']:.3g} m^-3, at least 2 ni, of "
+             f"region {found['region']!r} next to the corner)")
+    if counted > 1:
+        where += f"; {counted} corners of the doping ionise at that point"
+    if found["code"].startswith("W-"):
+        return (f"{where}. The cells there are larger than the Debye length, so the breakdown voltage depends on "
+                f"them: {CORNER_MEASURED}; refine the corner")
+    if found.get("undoped"):
+        return (f"{where}. The cells at this corner were not judged: its lighter side is undoped, and the intrinsic "
+                f"Debye length says nothing of the field at the corner")
+    if counted > 1:
+        return (f"{where}. If these corners are the steps of a rounding drawn with rects, the value is that of the "
+                f"steps, not of a smooth junction")
+    return (f"{where}. A real junction corner is rounded, and its breakdown voltage is higher than this sharp "
+            f"corner's: the sharp value is a pessimistic model of the device")
+
+
+#: what the corner check's W- text says was measured (K4, the K1 document)
+CORNER_MEASURED = "MEASURED-LATER"
 
 
 def _avalanche_corner(doc, contacts, sweep, kwargs, mesh) -> None:
     """``W-AVALANCHE-SHARP-CORNER`` / ``I-AVALANCHE-SHARP-CORNER`` (late, registered; ``corner_finding``), once per
-    run, at its first point."""
+    run, at its first point; ``W-AVALANCHE-CORNER-UNCHECKED`` when the check itself fails (it never loses the run)."""
     from physmat.units import Diagnostic
     from .diagnostics import acknowledge
-    found = corner_finding(doc, sweep, kwargs, mesh)
-    if found is None:
-        return
     name, _p, path = _entry(doc)
-    tags = {tag: cn for cn, (_kind, tag, _v, _phi) in contacts.items()}
-    point = sweep.results[found["point"]]
-    volts = ", ".join(f"{tags.get(t, t)} {point.electrode_potential[t]:.6g} V" for t in point.electrode_potential)
-    x, y = found["corner"]
-    where = (f"bias point {found['point'] + 1} of {len(sweep.results)} ({volts}): the junction turns a corner at "
-             f"({x:.6g}, {y:.6g}) m, where alpha is {found['share']:.3g} of the device's largest (multiplication "
-             f"estimate {found['estimate']:.4g}); its cells are {found['cell']:.3g} m and the Debye length of its "
-             f"lighter side is {found['debye']:.3g} m (net doping {found['net_doping']:.3g} m^-3 of region "
-             f"{found['region']!r} next to the corner)")
-    table_note = ("; the page's rounded-junction table gives the breakdown voltage of rounded corners "
-                  "(galerkin.semiconductor, impact ionisation)")
-    if found["code"].startswith("W-"):
-        words = (f"{where}. The cells there are larger than the Debye length, so the breakdown voltage can be off by "
-                 f"about 2 % at 1.7 Debye lengths in the case measured (a square p+ corner, 1e24 into 3e22 m^-3, "
-                 f"breakdown about 16.5 V: 0.3 V at 40 nm by a 1/M^2 line); refine the corner below the Debye "
-                 f"length{table_note}")
-    else:
-        words = (f"{where}. A real junction corner is rounded, and its breakdown voltage is higher than this sharp "
-                 f"corner's: the sharp value is a pessimistic model of the device{table_note}")
-    diagnostic = Diagnostic(found["code"], f"{path}.impact_ionisation", words)
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(found["code"])
+    accept = (doc.data.get("physics") or {}).get(name, {}).get("accept") or {}
+    try:
+        found = corner_finding(doc, sweep, kwargs, mesh)
+        if found is None:
+            return
+        tags = {tag: cn for cn, (_kind, tag, _v, _phi) in contacts.items()}
+        point = sweep.results[found["point"]]
+        volts = ", ".join(f"{tags.get(t, t)} {point.electrode_potential[t]:.6g} V" for t in point.electrode_potential)
+        code, words = found["code"], corner_words(found, volts, len(sweep.results))
+    except Exception as exc:                                 # the check must not lose a finished run
+        code = "W-AVALANCHE-CORNER-UNCHECKED"
+        words = (f"the junction corners could not be checked for their cells ({type(exc).__name__}: {exc}); the "
+                 f"solved results are kept")
+    diagnostic = Diagnostic(code, f"{path}.impact_ionisation", words)
+    reason = accept.get(code)
     doc.diagnostics.append(diagnostic if reason is None else acknowledge(diagnostic, reason))
 
 
