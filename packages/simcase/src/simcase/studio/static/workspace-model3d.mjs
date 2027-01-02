@@ -290,11 +290,13 @@ export function editField(doc,field,raw,{domain=null}={}){
   const comp=component(doc),lm=/^features\[(\d+)\]\.layers\[(\d+)\]\.name$/.exec(field.key),fm=/^features\[(\d+)\]\.name$/.exec(field.key);
   if(lm){const f=comp.features[+lm[1]];if(f.layers.some((l,j)=>j!==+lm[2]&&l.name===text))return {problem:`${text} is already the name of another layer of ${f.name}.`};}
   if(fm&&comp.features.some((f,i)=>i!==+fm[1]&&f.name===text))return {problem:`${text} is already the name of another feature.`};
+  if(fm&&text==='background')return {problem:'background is the name of the region outside the features; a feature takes another name.'};
   const out=setField(doc,field.key,text);
   if(fm){const f=component(out).features[+fm[1]],from=comp.features[+fm[1]].name;
    if(f.id===from)f.id=text;               // an id written equal to the name (its default) stays so
    renameControls(out,from,text);          // a mesh control follows its feature's name
-   renameReferences(out,comp.features[+fm[1]],text);}   // and so do the boundary and region names that name it
+   renameReferences(out,comp,comp.features[+fm[1]],text);}   // and so do the boundary and region names that name it
+  if(lm){const f=comp.features[+lm[1]],from=f.layers[+lm[2]].name;renameLayerReferences(out,f,from,text);}
   return {doc:out};
  }
  if(field.kind==='material'){
@@ -515,30 +517,89 @@ function renameControls(doc,from,to){
  if(from===to||!Array.isArray(doc.mesh?.controls))return;
  for(const c of doc.mesh.controls)if(c&&typeof c==='object'&&'select' in c)c.select=reselect(c.select,from,to);
 }
-// Keys whose values are not names of the geometry (a kind, a material, a unit, accepted warning codes).
-const NOT_NAMES=new Set(['type','material','materials','unit','accept']);
-// Maps keyed by the names of the physics' own items (a motion, a coil, a conductor, a contact), not of the geometry:
-// their keys stay, though the regions they hold follow (motion "ball" keeps its name when feature ball is renamed).
-const ITEM_MAPS=new Set(['motion','coils','conductors','contacts']);
-// The default face tags of a component's domain.
-const TAGS=new Set(['x0','x1','y0','y1','z0','z1','left','right','bottom','top']);
-/** In place: the names of feature f (as it was) in doc's named selections and physics entries follow its new name `to`:
- * its name and the names under it ("via.z1" becomes "post.z1"; a layers side face "stack.oxide.via.x0" too), as keys of
- * the maps that hold boundary or region names (prescribed_temperature, heat_source_density, supports, loads, ...) and as
- * values (a conductor's region, a list of faces or ports, {"of": "via"}). A name that only shares its start ("via_2")
- * is not the feature's, and a plain "via" stays when a selection of that name is there, as it then names the
- * selection. The names under a feature follow its id, so they stay when it has an id of its own; a plain name stays
- * when neither its id nor its region followed. The keys of a physics entry itself, the selections' own names, a
- * string that is the value of a key naming the geometry ({"via.z0": "fixed"}: a setting) and the values under
- * NOT_NAMES are left as they were. */
-function renameReferences(doc,f,to){
+// Where a reader takes a face or region name: the paths under a physics entry (of any type that has them), in
+// slot_table.json's syntax. "x.*" is a map whose keys are names; "x[]" and "x.y" hold names as string values. A map
+// keyed by the physics' own items (a motion, a coil, a contact, a bolt, a load case, ...) is walked through, its keys
+// left as they are. The list was derived from slot_table.json and the readers (each key or string of the shipped 3D
+// examples replaced by an unknown name, and the reader's refusal read); studio_model3d_rename_slots.cjs fails when a
+// 3D slot of the table is neither here nor in its commented exclusions. A name elsewhere is left as it was: the
+// engine then refuses it by name, where a wrong rename would change the answer.
+export const NAME_PATHS=Object.freeze([
+ // maps keyed by boundary names
+ 'prescribed_temperature.*','convection.*','radiation.*','enclosure_radiation.*','natural_convection.*','inward_heat_flux.*',
+ 'supports.*','prescribed_displacement.*','traction.*','gauge_pressure.*','prestress_supports.*','prestress_displacement.*',
+ 'harmonic_load.gauge_pressure.*','harmonic_load.traction.*','static_load.convection.*','static_load.gauge_pressure.*',
+ 'static_load.inward_heat_flux.*','static_load.prescribed_temperature.*','static_load.traction.*',
+ 'load_cases.*.gauge_pressure.*','load_cases.*.prescribed_displacement.*','load_cases.*.traction.*',
+ 'load_path.prescribed_displacement.*','load_pattern.*','control_pattern.*','wheel_traction.*',
+ 'prescribed_velocity.*','flow.prescribed_velocity.*','flow.traction.*','prescribed_electric_potential.*',
+ 'electric_potential.*','surface_charge_density.*','inward_current.*','prescribed_relative_humidity.*',
+ 'prescribed_acoustic_pressure.*','outward_normal_velocity.*','specific_acoustic_impedance.*','frame_mounting.*',
+ 'wall_sheet_conductance.*','wall_actions.*','boundary.electrical_conductivity.*',
+ // maps keyed by region names
+ 'heat_source_density.*','static_load.heat_source_density.*','material_axes.*','initial_temperature.*',
+ 'initial_velocity.*','initial_displacement.*','wheel_body_force_density.*','narrow_ducts.*','porous_regions.*',
+ // string values that are boundary or region names
+ 'conductors.*.region','conductors.*.terminals[]','motion.*.region','flux_walls[]','magnetic_walls[]','ports[]',
+ 'absorbing[]','absorption.at','acoustic_screens.*.between[]','bonded_sheets.*.between[]','perforated_plates.*.between[]',
+ 'contact.*.between[]','contact.*.boundary','contact.*.master','contact.*.slave','external_resistor.boundaries[]',
+ 'bolts.*.between[]','joints.*.between[]','connections.links.*.boundaries[]',
+ 'capacitance_matrix.ground[]','admittance_matrix.ground[]','floating_electrodes[]','floating_electrodes[][]',
+ 'ground_electrodes[]','terminal_electrode','velocity_symmetry[]','initial_cracks[].lower_region',
+ 'initial_cracks[].upper_region','interface.lower_regions[]','interface.upper_regions[]','inputs.*.boundary',
+ 'inputs.*.region','outputs.*.boundary','outputs.*.region','interfaces.*.boundary']);
+const pathSegments=p=>p.match(/\[\]|[^.[\]]+/g);
+/** x with the names at path segments segs renamed by fn: a map's keys at a last "*" (a key whose new name another key
+ * already has stays), the strings at a last "[]" or key; anything of another shape is left as it is. */
+function renamedAt(x,segs,fn){
+ if(!segs.length)return typeof x==='string'?fn(x):x;
+ const [s,...rest]=segs;
+ if(s==='[]')return Array.isArray(x)?x.map(v=>renamedAt(v,rest,fn)):x;
+ if(!x||typeof x!=='object'||Array.isArray(x))return x;
+ if(s!=='*')return Object.hasOwn(x,s)?{...x,[s]:renamedAt(x[s],rest,fn)}:x;
+ const out={};
+ for(const [k,v] of Object.entries(x)){const key=rest.length?k:fn(k);
+  if(key!==k&&Object.hasOwn(x,key))out[k]=v;else out[key]=rest.length?renamedAt(v,rest,fn):v;}
+ return out;
+}
+/** A selector (a named selection's region or boundary, a boundary tag's select) with its names renamed: a string,
+ * and the parts of {"any"}, {"of"}, {"between"} and {"provenance"}; {"feature": id} by renameId; a material stays. */
+function renamedSelector(e,fn,renameId){
+ if(typeof e==='string')return fn(e);
+ if(Array.isArray(e))return e.map(v=>renamedSelector(v,fn,renameId));
+ if(!e||typeof e!=='object')return e;
+ const out={};
+ for(const [k,v] of Object.entries(e))out[k]=k==='material'?v:k==='feature'?(typeof v==='string'?renameId(v):v)
+  :k==='between'&&Array.isArray(v)?v.map(s=>s==='exterior'?s:renamedSelector(s,fn,renameId)):renamedSelector(v,fn,renameId);
+ return out;
+}
+// The face tags of a component: the domain's sides, the extrude route's footprint sides, and void.
+const TAGS=new Set(['x0','x1','y0','y1','z0','z1','left','right','bottom','top','void']);
+/** The names other than feature f's own that a plain name can mean in comp: the named selections, the regions of the
+ * other features and of every layer (a layer's region, else its material), the background, the face tags and the
+ * other features' ids. */
+function otherNames(comp,f){
+ const out=new Set(['background',...TAGS,...Object.keys(comp.selections||{})]);
+ for(const e of comp.boundary_tags||[])if(typeof e?.tag==='string')out.add(e.tag);
+ for(const g of comp.features||[]){
+  if(g.type==='layers')for(const l of g.layers||[]){const r=l?.region??l?.material;if(typeof r==='string')out.add(r);}
+  if(g===f)continue;
+  out.add(g.id??g.name);if(g.type!=='layers')out.add(g.region??g.name);
+ }
+ return out;
+}
+/** In place: the names of feature f (as it was; comp the component before the edit) in doc's named selections,
+ * boundary tags and physics entries follow its new name `to`: its name and the names under it ("via.z1" becomes
+ * "post.z1"; a layers side face "stack.oxide.via.x0" too), at the places NAME_PATHS lists and in the selectors. A name
+ * that only shares its start ("via_2") is not the feature's. The names under a feature follow its id, so they stay
+ * when it has an id of its own. A plain "via" follows only when it means the feature alone: it stays when neither its
+ * id nor its region followed, and when "via" or the new name is also a selection, a region, a layer's region
+ * (a layers feature "silicon" over a layer of silicon), a tag or another feature's id, as it then means that. */
+function renameReferences(doc,comp,f,to){
  const from=f.name;if(from===to)return;
- const comp=component(doc),selected=Object.hasOwn(comp.selections||{},from);
- const idFollows=f.id===undefined||f.id===from,plain=!selected&&(f.region===undefined||idFollows&&f.region!==from);
+ const others=otherNames(comp,f),idFollows=f.id===undefined||f.id===from;
+ const plain=(f.region===undefined||idFollows&&f.region!==from)&&!others.has(from)&&!others.has(to);
  const layered=new Map(comp.features.filter(g=>g.type==='layers').map(g=>[g.id??g.name,new Set((g.layers||[]).map(l=>l.name))]));
- // a key that is a name of the geometry (a map's key: a face, a region, a selection), whose string value is a setting
- const heads=new Set(['domain','background',...comp.features.flatMap(g=>[g.name,g.id??g.name])]),m=meshedNames(comp);
- const geometric=k=>heads.has(k.split('.')[0])||TAGS.has(k)||m.regions.has(k)||m.selections.has(k);
  const rename=n=>{
   if(n===from)return plain?to:n;
   if(!idFollows)return n;
@@ -547,20 +608,30 @@ function renameReferences(doc,f,to){
   if(p.length>3&&p[2]===from&&layered.get(p[0])?.has(p[1])){p[2]=to;return p.join('.');}
   return n;
  };
- // keys: whether the keys of the objects below are names (a physics entry's maps), not a selector's own words
- const walk=(x,keys,top=false,parent=null)=>{
-  if(typeof x==='string')return rename(x);
-  if(Array.isArray(x))return x.map(v=>walk(v,keys));
-  if(!x||typeof x!=='object')return x;
-  const out={},items=ITEM_MAPS.has(parent);
-  for(const [k,v] of Object.entries(x)){
-   const key=keys&&!top&&!items?rename(k):k,named=keys&&!top&&!items&&geometric(k);
-   out[key]=NOT_NAMES.has(k)||named&&typeof v==='string'?v:walk(v,keys,false,k);
-  }
-  return out;
- };
- for(const [n,sel] of Object.entries(comp.selections||{}))comp.selections[n]=walk(sel,false);
- for(const [k,entry] of Object.entries(doc.physics||{}))if(entry&&typeof entry==='object'&&!Array.isArray(entry))doc.physics[k]=walk(entry,true,true);
+ renameNames(doc,rename,n=>idFollows&&n===from?to:n);
+}
+/** In place: fn (and renameId for {"feature": id}) applied to doc's names in its named selections, boundary tags
+ * and physics entries (NAME_PATHS); `controls` adds the mesh.controls selects. */
+function renameNames(doc,fn,renameId,controls=false){
+ const c=component(doc);
+ for(const [n,sel] of Object.entries(c.selections||{}))
+  if(sel&&typeof sel==='object')c.selections[n]=renamedSelector(sel,fn,renameId);
+ for(const e of c.boundary_tags||[])if(e&&typeof e==='object'&&'select' in e)e.select=renamedSelector(e.select,fn,renameId);
+ if(controls&&Array.isArray(doc.mesh?.controls))
+  for(const e of doc.mesh.controls)if(e&&typeof e==='object'&&'select' in e)e.select=renamedSelector(e.select,fn,renameId);
+ for(const [k,entry] of Object.entries(doc.physics||{})){
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+  let out=entry;for(const p of NAME_PATHS)out=renamedAt(out,pathSegments(p),fn);
+  doc.physics[k]=out;
+ }
+}
+/** In place: the names under layer `from` of layers feature f follow its new name `to`: "stack.sub" and the names
+ * under it ("stack.sub.x0", a side face "stack.sub.via.x0"; the feature's id leads them), wherever renameNames looks
+ * and in mesh.controls. The layer's region (its own, else its material) is not its name and stays. */
+function renameLayerReferences(doc,f,from,to){
+ if(from===to)return;
+ const head=`${f.id??f.name}.${from}`,now=`${f.id??f.name}.${to}`;
+ renameNames(doc,n=>n===head||n.startsWith(`${head}.`)?now+n.slice(head.length):n,n=>n,true);
 }
 /** The notice after deleting feature i of doc: "via deleted; Undo restores it.", and what went with it:
  * "via deleted, and its mesh control with it; Undo restores both." */
