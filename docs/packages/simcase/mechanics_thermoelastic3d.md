@@ -666,6 +666,10 @@ thicker or shorter, or keep the temperature change smaller. The result itself is
   few more times, until what is left cannot matter: a short neck between two long bars takes up all that the bars expand by. Where it
   buckles at several times, the worst of them is named, to within about 5 %. At most 6 times are checked and 50 more solved; where that is not enough,
   `W-CHECK-FAILED` names the likeliest time left.
+- **What it can miss.** Three or more thin necks in a row between thick bars: the bars turn as stiff links on the necks, and only the
+  necks are looked at, each by itself. With three necks of 2 × 1 × 0.3 mm and two bars of 20 × 5 × 5 mm, which buckle at 4.9 K, nothing
+  was said at 20 K, and the warning came at 40 K. In three other such chains it came at 1.5 to 6 times the limit.
+  [`mechanics.buckling3d`](mechanics_buckling3d.md#thermal-prestress) finds it.
 - **What it does not say.** The factor is that of a perfect part. A real one is a little crooked and starts to bend out before it,
   so leave room even where there is no warning. The bent shape and the stresses beyond buckling are not solved;
   [`mechanics.shell_large_displacement3d`](shell_large_displacement3d.md) follows a thin plate that is modelled as a shell.

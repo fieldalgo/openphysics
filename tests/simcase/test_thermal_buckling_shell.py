@@ -45,6 +45,12 @@ def test_long_cells_do_not_hold_a_thin_cylinder(radius, thickness, critical, mon
             return tree
         assert share(*told(data(1.4*critical))) == pytest.approx(1/1.4, rel=.1)
         assert not told(data(.8*critical)) and not told(data(.8*critical), "W-CHECK-FAILED")
+    asked, whole = [], shell._may_buckle
+    monkeypatch.setattr(shell, "_may_buckle", lambda *a: asked.append(1) or whole(*a))
+    assert not told(data(.8*critical)) and len(asked) == 1
+    cells = (2, 2)                                                       # too long to say anything where the sheet is thinnest
+    assert told(data(1.4*critical)) and len(asked) == (1 if radius*thickness < 6 else 2)
+    cells = (4, 4)
     monkeypatch.setattr(mechanics_shell, "MOST_FINER", 10)
     [note] = told(data(1.4*critical), "W-CHECK-FAILED")
     assert "too long for this curved shell" in note.message and not told(data(.01*critical), "W-CHECK-FAILED")
