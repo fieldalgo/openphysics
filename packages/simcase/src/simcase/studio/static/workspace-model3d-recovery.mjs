@@ -44,7 +44,8 @@ export function valuesOnlyRecord(record){
  // a CAD steady heat, study (transient heat, electric, Joule) or structural run (order 1 or 2): its values without
  // the field and surface, its own and those of the other meshes of a run on several meshes (version 15 section 10),
  // and analysis_adapter 3, which only a record holding its split surface writes, back to 2
- if(isCadHeatType(record?.result)||isCadStudyType(record?.result)||isCadStructureType(record?.result)){
+ // (and a buckling run, version 17 section 17.7: its factors and prestress values without its shapes and maps)
+ if(isCadHeatType(record?.result)||isCadStudyType(record?.result)||isCadStructureType(record?.result)||record?.result==='cad-buckling-v1'){
   const {field,surface,...summary}=record,out={...summary,maps:'not kept'};
   if(Array.isArray(out.meshes))out.meshes=out.meshes.map(m=>{const {field:f,surface:x,...rest}=m??{};return rest;});
   if(out.versions?.analysis_adapter===3)out.versions={...out.versions,analysis_adapter:2};
