@@ -55,8 +55,9 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
 
 - **A parameter's `path`** is a physics value or a material value that [`sweep_point`](sweep_point.md)
   takes: one quantity of a physics entry (`physics.heat.inward_heat_flux.right`) or a scalar property
-  of a local material record (`materials.wall.thermal_conductivity`). A nested leaf the sweep refuses
-  (`physics.heat.convection.top.heat_transfer_coefficient`) is refused in the sweep's words.
+  of a local material record (`materials.wall.thermal_conductivity`). One component of a vector
+  (`physics.solid.traction.right[0]`) and a value of a convection or a radiation at a face
+  (`physics.heat.convection.top.heat_transfer_coefficient`) are taken too. What the sweep refuses is refused in its words.
 - **A geometry parameter is refused** (`FitError` at `parameters[i].path`, code `E-CONTRACT`).
   Changing a geometry value remeshes the model, so the residual jumps between neighbouring values and a
   finite-difference Jacobian is not meaningful.

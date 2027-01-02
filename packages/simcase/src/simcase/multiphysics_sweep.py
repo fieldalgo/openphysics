@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""The sweep of a multiphysics document: one value of one physics entry, several points.
+"""The sweep of a multiphysics document: one value of one physics entry or of one material, several points.
 
     "study": {"type": "sweep", "parameter": "physics.dc.prescribed_electric_potential.right",
               "values": {"unit": "V", "values": [0.05, 0.1, 0.2]}}
@@ -28,6 +28,7 @@ import io
 import math
 import os
 import pickle
+import re
 import shutil
 import threading
 import time
@@ -74,18 +75,48 @@ def _swept(base: dict, parameter: str):
     """``(the authored value, its slot)`` of the swept leaf, or None when it is not one quantity."""
     from .registry import kind_of_type
     from .slots import table_for
-    from .sweep import _leaf, _spellings, component_slot
+    from .sweep import _leaf, _material_slot, _spellings, leaf_slot
     try:
         holder, key = _leaf(base, parameter)
     except DocumentError:
         return None
     keys = _spellings(base, parameter)[0]
-    component = component_slot(base, keys)
-    if component is not None:
-        return holder[key], component
+    if keys[0] == "materials":
+        return (holder[key], _material_slot(base, keys)) if _read_by(base, keys[2]) else None
+    if keys[0] != "physics":
+        return None
+    deep = leaf_slot(base, keys)
+    if deep is not None:
+        return holder[key], deep
     table = table_for(kind_of_type(base["physics"][keys[1]]["type"]))
     found = table.match(keys, base) or table.match(keys[:-1], base)      # the value of {"value", "accept"}
     return holder[key], found[0]
+
+
+def _read_by(tree: dict, name: str) -> list[str]:
+    """The physics entries whose type reads the material property ``name``."""
+    from .registry import kind_of_type
+    from .slots import table_for
+
+    def reads(entry):
+        return (table_for(kind_of_type(entry["type"])).policy().get("reads") or {}).get(entry["type"], ())
+    return [n for n, entry in tree["physics"].items() if name in reads(entry)]
+
+
+def _material_words(base: dict, parameter: str) -> str:
+    """Why ``parameter``, under ``materials``, is not a value a sweep can vary."""
+    from .multiphysics import THERMO_OPTIC_KEYS
+    from .sweep import _leaf, _spellings
+    readings = _spellings(base, parameter)
+    if not readings:
+        return f"{parameter!r} names no value of this document's materials; a sweep names materials.<name>.<property>"
+    if len(readings[0]) == 3 and readings[0][2] in THERMO_OPTIC_KEYS:
+        return f"{parameter!r} belongs to the temperature's effect on the modes, which a sweep does not vary"
+    try:
+        _leaf(base, parameter)
+    except DocumentError as exc:
+        return str(exc)
+    return f"{parameter!r} is read by no physics of this document, so every point would be the same"
 
 
 def swept_quantity(tree: dict, parameter: str):
@@ -98,6 +129,8 @@ def swept_quantity(tree: dict, parameter: str):
 def _not_swept(base: dict, parameter: str) -> str:
     """Why ``parameter`` is not a value a sweep can vary."""
     from .sweep import _MISSING, _lookup, _spellings, component_words
+    if re.match(r"materials[.\[]", parameter):
+        return _material_words(base, parameter)
     words = component_words(base, parameter)
     if words is not None:
         return words
@@ -110,7 +143,7 @@ def _not_swept(base: dict, parameter: str) -> str:
         return (f"{parameter!r} is written with its accept, and a value under a name cannot be swept in that form; write "
                 f"the value alone there and its accept in {entry}")
     return (f"{parameter!r} is not one quantity of a physics entry; a multiphysics sweep varies one value under "
-            "physics.<name>.")
+            "physics.<name> or one property of a material (materials.<name>.<property>).")
 
 
 def _values(study: dict, leaf, slot, checks, result):
@@ -200,10 +233,19 @@ def _told(into, index: int, value, found) -> None:
 
 
 def _reached(tree: dict, parameter: str) -> list[str]:
-    """The physics whose answer can change with the swept value: its own entry and all that its outputs
-    reach through the couplings."""
+    """The physics whose answer can change with the swept value: its own entry, or those whose view has the material's
+    property, and all that their outputs reach through the couplings."""
+    from .multiphysics import _view_tree
+    from .registry import kind_of_type
     from .sweep import _spellings
-    reached, more = set(), [_spellings(_single(tree), parameter)[0][1]]
+    base = _single(tree)
+    keys = _spellings(base, parameter)[0]
+    if keys[0] == "materials":
+        views = {n: _view_tree(base, n, kind_of_type(entry["type"])) for n, entry in base["physics"].items()}
+        more = [n for n, view in views.items() if keys[2] in view["materials"][keys[1]]]
+    else:
+        more = [keys[1]]
+    reached = set()
     while more:
         name = more.pop()
         if name not in reached:

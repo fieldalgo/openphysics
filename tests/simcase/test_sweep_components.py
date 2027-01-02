@@ -274,17 +274,17 @@ def test_an_object_with_a_profile_is_no_vector_of_named_components():
     assert differences(tree, point) == [("physics", "f", "prescribed_velocity", "left", "mean_velocity", 0)]
 
 
-@pytest.mark.parametrize("tail", ["[2]", "", "[3]"])
-def test_the_drivers_say_that_they_take_no_vector_and_advise_no_component(tail):
+@pytest.mark.parametrize("tail", ["", "[3]"])
+def test_the_drivers_refuse_a_vector_and_a_component_it_does_not_have_with_the_path_to_write(tail):
     tree = arm()
     path = f"physics.{next(iter(tree['physics']))}.traction.right{tail}"
     entry = {"name": "t", "path": path, "lower": "-2 MPa", "upper": "-1 MPa"}
     for error, call in ((OptimizationError, lambda: _variables({"variables": [entry]}, tree)),
                         (UncertaintyError, lambda: _resolve(tree, path, "inputs[0].path")),
                         (FitError, lambda: _parameters({"parameters": [entry]}, tree))):
-        with pytest.raises(error, match="is a vector or one component of it") as caught:
+        with pytest.raises(error, match=r"right\[0\] to \[2\]") as caught:
             call()
-        assert "right[0]" not in str(caught.value)
+        assert caught.value.spec_path.endswith("[0].path")
 
 
 def test_a_value_of_one_number_stays_one_where_a_list_may_stand():

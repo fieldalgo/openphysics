@@ -356,10 +356,12 @@ def _check_blocks(tree, checks: _Checks) -> None:
             parameter = study.get("parameter")
             if kind == "sweep" and isinstance(parameter, str):
                 parts = parameter.split(".")
-                if len(parts) < 3 or parts[0] != "physics" or parts[1] not in tree["physics"]:
+                material = re.match(r"materials[.\[]", parameter)    # read by multiphysics_sweep.check
+                if not material and (len(parts) < 3 or parts[0] != "physics" or parts[1] not in tree["physics"]):
                     checks.add("E-CONTRACT", ["study", "parameter"], f"{parameter!r} names no value of a physics "
                                                                      "entry; a multiphysics sweep varies one value "
-                                                                     "under physics.<name>.")
+                                                                     "under physics.<name> or one property of "
+                                                                     "a material (materials.<name>.<property>).")
             if "loops" in study and not isinstance(study["loops"], list):
                 checks.add("E-VALUE-FORM", ["study", "loops"], "expected a list of accepted loops")
     couplings = tree.get("couplings", {})
@@ -1146,9 +1148,13 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     say(f"multiphysics run: {doc.si.get('name', 'untitled')}")
     say("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0] for g in order))
     outputs, results, records, histories, timings = {}, {}, {}, [], {}
+    used_again: set = set()
     for group in order:
         held = None if _kept is None else _kept["groups"].get(tuple(group))
+        if held is not None and not _still(doc, group, held, edges, used_again):
+            held = None
         if held is not None:                       # solved at an earlier point of a sweep (_hold)
+            used_again.update(group)
             for name in group:
                 emit({"event": "physics_started", "physics": name})
                 say(f"physics {name}: unchanged by the swept value, used again")
@@ -1193,6 +1199,21 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
 
 
+def _reads(doc, name) -> tuple:
+    """All that the solve of a physics is made from, apart from what the couplings bring: its view, and the materials'
+    thermo-optic values, which no view has."""
+    view = doc.views[name]
+    optic = [[m, k, record[k]] for m, record in (doc.si.get("materials") or {}).items() for k in THERMO_OPTIC_KEYS if k in record]
+    return (view.canonical_json(), sorted(view._resolution.coupled_inputs), sorted(view._resolution.left_out_materials), optic)
+
+
+def _still(doc, group, held, edges, used_again) -> bool:
+    """Whether what ``_hold`` kept is this point's too: the views are the same, and all that comes in was used again. The
+    sweep already names the physics that its value does not reach; this is what they are, whatever was concluded there."""
+    return all(_reads(doc, n) == held["reads"][n] for n in group) and all(
+        e.source in used_again for e in edges if e.target in group and e.source not in group)
+
+
 def _hold(doc, group, kept, results, outputs, records, histories) -> None:
     """Keep the solved ``group`` for the later points of a sweep that its swept value does not reach. Its views are
     the same at every point: a view holds the blocks that the points share and its own entry, and the points differ
@@ -1203,7 +1224,7 @@ def _hold(doc, group, kept, results, outputs, records, histories) -> None:
     kept["groups"][tuple(group)] = {
         "results": {n: results[n] for n in group},
         "outputs": {k: f for k, f in outputs.items() if k[0] in group}, "records": into,
-        "histories": list(histories), "told": {n: list(doc.views[n].diagnostics) for n in group}}
+        "histories": list(histories), "reads": {n: _reads(doc, n) for n in group}, "told": {n: list(doc.views[n].diagnostics) for n in group}}
 
 
 def _inputs(name, kind, state, edges, outputs, records, relaxed=None) -> dict:

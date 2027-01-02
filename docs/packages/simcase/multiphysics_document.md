@@ -850,9 +850,9 @@ the temperature and the stress of every voltage. Studio does the same on its [sw
           "values": {"unit": "V", "values": [0.05, 0.1, 0.2]}}
 ```
 
-- **The value.** `parameter` names one quantity of a physics entry, by the path rule of
+- **The value.** `parameter` names one quantity of a physics entry, or one property of a material written in the document, by the path rule of
   [`sweep_point`](sweep_point.md#which-leaf-the-path-rule), whatever the entry's type. A choice (an enum), a
-  material, geometry or mesh value is refused (`E-CONTRACT` at `study.parameter`). `values` is a tagged
+  geometry or mesh value is refused (`E-CONTRACT` at `study.parameter`). `values` is a tagged
   array with one unit for all (`"200 mV"` in the list is refused), or a plain list for a quantity without a unit: 1 to
   1,000 values, none twice, in any order. A value written with its `accept` is swept as `<path>.value` where it stands directly
   under its key. Under a name, such as the potential of one side, write the value alone and the `accept` in the physics entry.
@@ -860,6 +860,12 @@ the temperature and the stress of every voltage. Studio does the same on its [sw
   from 0, in the spelling that the reader's messages use; in an object such as `{"x": "0 mm"}` by its name:
   `physics.structure.traction.right[0]`, `physics.structure.prescribed_displacement.left.x`. The other components stay
   as written. A whole vector is refused, and the message gives the paths of its components.
+- **A material** is swept by one constant: `materials.copper.thermal_conductivity`. It holds wherever the material is, in every physics that
+  reads it, and those physics and all that follows from them are solved again. The flow over a part is solved again for the viscosity and the density of
+  the fluid, and not for the conductivity of the part. A table, a model, a value of the library and the values that carry the
+  temperature to the modes (`thermo_optic_coefficient`, `reference_temperature`) are refused, and so is a property that no physics of the document reads.
+- **A convection and a radiation** are swept by the values at one face: `physics.heat.convection.top.heat_transfer_coefficient`,
+  `physics.heat.radiation.top.emissivity`, and the `ambient_temperature` of either. A face with dots in its name can be written in quotes.
 - **A point is a document**: the one written here with that value in place of the swept one and a `single`
   study. Its result files hold that document's arrays, bit for bit, and its summaries but for the times, whatever the other points and their
   order. Only `log.txt` can differ: it says which physics were used again. `study.loops` holds for every point.
@@ -995,19 +1001,19 @@ With two workers the sweep of P6 took 54.0 s and its processes together up to 1,
 Each worker solves the flow once for itself, so more workers gain little here.
 
 Checks of a swept material value and of a swept convection or radiation, fixed before they were written
-(`tests/simcase/test_sweep_more_values.py`). The bar and the strip are those above; "by hand" is the single document with that value written by hand:
+([`tests/simcase/test_sweep_more_values.py`](../../../tests/simcase/test_sweep_more_values.py); measured on Linux x86-64, 2027-01-02). The bar and the strip are those above; "by hand" is the single document with that value written by hand:
 
 | Check | Reference | Threshold | Measured |
 |---|---|---|---|
-| M1 the strip: k, σ, E, α, ν; the bar: k; the slab with modes: k of its core; the busbar at 1 mm: k of the copper, viscosity of the air; the heat transfer coefficient, emissivity and both ambient temperatures at a face of the strip and of the bar | the document by hand | every array byte for byte, every summary and `model.json` but the times | not measured yet |
-| M2 the bar at 1.25 mm over two values of k, σ, E, α | rise × k, rise / σ, the force on the walls / E and / α are the same at both values; the largest rise is σV²/(8k) | 1e-8; 1e-2 | not measured yet |
-| M3 the bar with its right end at h to T∞, or at ε to T_a, both swept | θ(L) = (qL²/2 + hL(T∞ − 300 K))/(k + hL) with q = σ(V/L)²; the root of kθ/L = qL/2 − εσ_SB(T⁴ − T_a⁴) | 1e-2 of the rise | not measured yet |
-| M4 which physics is solved again: k → heat and stress; σ → all; E, α, ν → stress only; h, T∞, ε, T_a → heat and stress | solves counted | exactly these | not measured yet |
-| M5 the flow over the busbar: k, σ and E of the copper and k of the air; viscosity and density of the air | flow solves counted; the document by hand | not solved again for the first four, solved again for the last two; byte for byte | not measured yet |
-| M6 a physics that the program would wrongly take as not reached | its view's text is compared at every point | solved again, the points as by hand | not measured yet |
-| M7 a table, a model, a library reference, a list, a whole record, a property that no physics of the document reads, another key under `convection` | `E-CONTRACT` at `study.parameter`, in words that say why | as stated | not measured yet |
-| M8 a swept material value with two workers | without workers | byte for byte | not measured yet |
-| M9 the sweeps that were taken before | S1 to S11, C1 to C11, P1 to P8 | their tests, unchanged | not measured yet |
+| M1 the strip: k, σ, E, α, ν; the bar: k; the slab with modes: k of its core; the busbar at 1 mm: k of the copper, viscosity of the air; the heat transfer coefficient, emissivity and both ambient temperatures at a face of the strip and of the bar | the document by hand | every array byte for byte, every summary and `model.json` but the times | the same |
+| M2 the bar at 1.25 mm over two values of k, σ, E, α | rise × k, rise / σ, the force on the walls / E and / α are the same at both values; the largest rise is σV²/(8k) | 1e-8; 1e-2 | 5e-15; 2.3e-3 |
+| M3 the bar with its right end at h to T∞, or at ε to T_a, both swept | θ(L) = (qL²/2 + hL(T∞ − 300 K))/(k + hL) with q = σ(V/L)²; the root of kθ/L = qL/2 − εσ_SB(T⁴ − T_a⁴) | 1e-2 of the rise | 1.6e-4 at the most |
+| M4 which physics is solved again: k → heat and stress; σ → all; E, α, ν → stress only; h, T∞, ε, T_a → heat and stress | solves counted | exactly these | as stated |
+| M5 the flow over the busbar: k, σ and E of the copper and k of the air; viscosity and density of the air | flow solves counted; the document by hand | not solved again for the first four, solved again for the last two; byte for byte | as stated; the same |
+| M6 a physics that the program would wrongly take as not reached | its view's text is compared at every point | solved again, the points as by hand | as stated |
+| M7 a table, a model, a library reference, a list, a whole record, a property that no physics of the document reads, another key under `convection` | `E-CONTRACT` at `study.parameter`, in words that say why | as stated | as stated |
+| M8 a swept material value with two workers | without workers | byte for byte | the same |
+| M9 the sweeps that were taken before | S1 to S11, C1 to C11, P1 to P8 | their tests, unchanged | passed |
 
 ## Results: `multiphysics-run-v1`
 
@@ -1118,7 +1124,7 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 
 ## Not in this release
 
-- In a [sweep](#sweeps-one-value-several-points): a material, geometry or mesh value, a whole vector or its direction, several values at
+- In a [sweep](#sweeps-one-value-several-points): a geometry or mesh value, a material's table or model, a whole vector or its direction, several values at
   once, points in parallel, one mesh for several points, modes matched between points.
 - Transfers other than `same_mesh`.
 - On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part, heated by a current or not. Ten-node tetrahedra on a structure entry that
