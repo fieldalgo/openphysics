@@ -47,6 +47,7 @@ Windows run, with their numbers.
 - [CAD warned import and joint stress acceptance (pre-registration)](../packages/simcase/cad_warning_joint_acceptance.md)
 - [CAD partial recompute of large models acceptance (pre-registration)](../packages/simcase/cad_partial_acceptance.md)
 - [CAD studies listing bodies: bodies joined through a left-out body (pre-registration)](../packages/simcase/cad_listed_split_acceptance.md)
+- [CAD linear buckling acceptance (pre-registration)](../packages/simcase/cad_buckling_acceptance.md)
 - [Independent steady boundary headless acceptance](../packages/simcase/steady_boundary_independent_validation.md)
 - [Independent steady thermal Studio validation](../packages/simcase/studio_thermal_independent_validation.md)
 - [Transient Studio independent acceptance](../packages/simcase/studio_transient_thermal_independent_validation.md)
