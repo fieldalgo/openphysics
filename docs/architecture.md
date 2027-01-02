@@ -227,7 +227,11 @@ today's numbers:
 - the functions outside `galerkin.coupling` that relax an iterate themselves.
 
 Its lists only shrink. A change that must add an entry edits the list and says why, and a new
-pair of physics is a coupling between two document types, not a new type.
+pair of physics is a coupling between two document types, not a new type. A maintainer decision of
+2026-12-31 opens natural frequencies, contact, buckling and plasticity of CAD parts, and nothing
+else; under it the CAD study kinds `modes` and `buckling` and their records `cad-modes-v1` and
+`cad-buckling-v1` were added, each one physics with no coupling and no coupled loop
+([CAD document version 17](packages/simcase/cad_document_v17.md)).
 
 The last count is a stand-in for "a coupled loop of its own". It sees a function that multiplies
 by a value named `relaxation` or `relaxation_factor`, or that updates `x = x + w (y - x)` inside
