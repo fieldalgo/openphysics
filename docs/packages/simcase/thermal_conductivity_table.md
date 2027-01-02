@@ -140,8 +140,10 @@ lay inside the table. The steady kinds now [try again by way of milder tables](.
 a solve that worked before is the same bit for bit. Where the second try fails too, the refusal says that *the conductivity changes too
 steeply with the temperature for these elements*. *Extend the table* is said only when the temperatures reach its end. Where a Newton step
 leaves the table but the exact solution cannot reach its end, the refusal says so at `physics.<name>` instead: with no heat source,
-inward heat flux or coupled source, the temperature stays between the prescribed, ambient and initial temperatures it is given, and when
-those lie inside every table (by 1 % of its range), the refusal names them and asks for smaller elements or a less steep table. A
+inward heat flux or coupled source, the temperature stays between the prescribed, ambient (of convection, radiation and the openings of
+an enclosure) and initial temperatures it is given, and when those lie inside every table (by 1 % of its range), the refusal names them
+and asks for smaller elements or a less steep table. The rule reads only the physics keys known to bring no other heat in; with any
+other key, or an initial temperature that varies in space, it claims no bound. A
 prescribed temperature outside a table, or a document with a source or flux, keeps *extend the table*.
 
 An element has one conductivity, that of its mean temperature. Where the table changes much between an element's lowest and highest

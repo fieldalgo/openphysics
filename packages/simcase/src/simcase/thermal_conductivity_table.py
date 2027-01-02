@@ -233,35 +233,58 @@ def _step_refusal(exc, region_materials, materials, mesh, step=""):
                          path=where, code="E-DOMAIN")
 
 
-#: the physics keys that bring heat in or out other than through the given temperatures: with any of them the solution has
-#: no bound from those temperatures (``document_bound``)
-_UNBOUNDED = ("heat_source_density", "inward_heat_flux", "heat_source_window", "volumetric_heat_source")
+#: the physics keys that bring no heat in other than through the temperatures they give: with only these the solution has
+#: a bound from those temperatures (``document_bound``). Any other key (a source, an inward flux, or one added later) gives
+#: no bound, so the refusal never claims one it cannot know.
+_BOUNDED_KEYS = frozenset({"type", "thermal_conductivity", "volumetric_heat_capacity", "material_axes", "preconditioner",
+                           "accept", "check_resolution", "prescribed_temperature", "initial_temperature", "convection",
+                           "radiation", "natural_convection", "enclosure_radiation"})
+#: the boundary groups whose every ``*temperature*`` entry, at any depth, is a temperature the surroundings hold
+_AMBIENT_GROUPS = ("convection", "radiation", "natural_convection", "enclosure_radiation")
 
 
 def _temperatures(value):
-    """The kelvin values of a temperature entry (SI): a number, a list, or {region: value}."""
+    """The kelvin values of a temperature entry (SI): a number, a list, or {region or face: value}; ValueError for
+    anything else (a linear field, a table of times), whose extremes are not read here."""
     if isinstance(value, dict):
+        if any(not isinstance(key, str) or "gradient" in key or "reference" in key for key in value):
+            raise ValueError("not a plain temperature entry")
         return [v for item in value.values() for v in _temperatures(item)]
     if isinstance(value, (list, tuple)):
-        return [float(v) for v in value]
+        return [v for item in value for v in _temperatures(item)]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("not a temperature")
     return [float(value)]
+
+
+def _ambient(entry):
+    """Every value under a key holding ``temperature`` in a boundary group's entry, at any depth."""
+    found = []
+    if isinstance(entry, dict):
+        for key, value in entry.items():
+            found += _temperatures(value) if "temperature" in str(key) else _ambient(value)
+    elif isinstance(entry, (list, tuple)):
+        for item in entry:
+            found += _ambient(item)
+    return found
 
 
 def document_bound(p):
     """(lowest, highest) K that the exact solution of the SI physics entry ``p`` stays between, by the maximum
-    principle: its prescribed, ambient and initial temperatures, when no source or inward flux brings heat in; None
-    otherwise. A coupled source is its caller's to rule out."""
-    if any(p.get(key) for key in _UNBOUNDED):
+    principle: its prescribed, ambient and initial temperatures, when only keys that bring no other heat in are given
+    (``_BOUNDED_KEYS``); None otherwise, or when a temperature entry is not a plain value (a linear initial field). A
+    coupled source is its caller's to rule out."""
+    if any(key not in _BOUNDED_KEYS for key, value in p.items() if value is not None):
         return None
     found = []
-    for key, value in (p.get("prescribed_temperature") or {}).items():
-        found += _temperatures(value)
-    for group in ("convection", "radiation", "natural_convection"):
-        for entry in (p.get(group) or {}).values():
-            if isinstance(entry, dict) and "ambient_temperature" in entry:
-                found += _temperatures(entry["ambient_temperature"])
-    if "initial_temperature" in p:
-        found += _temperatures(p["initial_temperature"])
+    try:
+        found += _temperatures(p.get("prescribed_temperature") or {})
+        for group in _AMBIENT_GROUPS:
+            found += _ambient(p.get(group) or {})
+        if p.get("initial_temperature") is not None:
+            found += _temperatures(p["initial_temperature"])
+    except ValueError:
+        return None
     return (min(found), max(found)) if found else None
 
 

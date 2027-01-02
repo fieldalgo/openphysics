@@ -147,3 +147,32 @@ def test_the_steep_words_are_galerkins():
     from galerkin._heat_newton import TOO_STEEP
     from simcase import thermal_conductivity_table
     assert thermal_conductivity_table.TOO_STEEP == TOO_STEEP
+
+
+def test_a_radiating_surrounding_hotter_than_the_table_gives_no_bound():
+    # an enclosure opening onto 2000 K: the given temperatures do not bound the solution inside the table, so neither the
+    # words the kind would pass to the refusal nor the refusal itself may claim that they do
+    from simcase.thermal_conductivity_table import _inside_every_table, bound_words
+    temperatures = [250.0, 355.3537348108356, 366.4300397518286, 450.0]
+    conductivities = [255.48610142671228, 255.48610142671228, 1.0, 1.0]
+    document = steady_bar(temperatures, conductivities, "0.25 mm")
+    document["physics"]["heat"]["enclosure_radiation"] = {"top": {"emissivity": 0.9, "ambient_temperature": "2000 K"}}
+    words = bound_words(Document.from_dict(document), "heat", "thermal.steady2d")
+    assert words["bound"] == (300.0, 2000.0)
+    assert not _inside_every_table(words["bound"], Document.from_dict(document).si["materials"], {"bar": "bar"})
+    with pytest.raises(DocumentError) as refused:
+        run(Document.from_dict(document), verbose=False)
+    assert "between the given temperatures" not in str(refused.value)
+    assert "the table's range is not the cause" not in str(refused.value)
+
+
+def test_a_linear_initial_temperature_or_an_unknown_key_gives_no_bound():
+    from simcase.thermal_conductivity_table import document_bound
+    document = bar([250.0, 340.0, 350.0, 450.0], [1.0, 1.0, 10.0, 10.0])
+    physics = Document.from_dict(document).si["physics"]["heat"]
+    assert document_bound(physics) == (300.0, 400.0)
+    linear = dict(physics, initial_temperature={"reference_temperature": 300.0, "temperature_gradient": [400.0, 350.0]})
+    assert document_bound(linear) is None
+    assert document_bound(dict(physics, a_key_added_later={"left": 1.0})) is None
+    hot = dict(physics, enclosure_radiation={"hole": {"emissivity": 0.9, "ambient_temperature": 2000.0}})
+    assert document_bound(hot) == (300.0, 2000.0)
