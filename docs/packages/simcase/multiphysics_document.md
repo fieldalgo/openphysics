@@ -613,7 +613,8 @@ h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K.
   (estimated from the three). **Nor does the absence of `W-ENERGY-BALANCE` make the temperature right**: under moving water the
   mean rise of that neck is about 5 % too high at 0.2 mm without it. Solve such a part on two meshes.
 - A [sweep](#sweeps-one-value-several-points) may take the voltage or a component of the inlet velocity. The flow is solved
-  once for all voltages. Studio opens and checks the document and does not run it.
+  once for all voltages. Studio's workspace opens and checks the document and does not run it; its [sweep page](studio_sweep.md)
+  solves the sweep.
 
 Checks J1 to J11, fixed before the code
 ([`tests/simcase/test_multiphysics_current_cooled3d.py`](../../../tests/simcase/test_multiphysics_current_cooled3d.py);
@@ -842,7 +843,7 @@ electric entry's `initial_temperature`, so the electric entry is solved first in
 ## Sweeps: one value, several points
 
 A sweep runs the whole document once per value of one quantity: for example the voltage of a chain, with
-the temperature and the stress of every voltage.
+the temperature and the stress of every voltage. Studio does the same on its [sweep page](studio_sweep.md).
 
 ```json
 "study": {"type": "sweep", "parameter": "physics.dc.prescribed_electric_potential.right",
@@ -1099,8 +1100,7 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 ## Not in this release
 
 - In a [sweep](#sweeps-one-value-several-points): a material, geometry or mesh value, a whole vector or its direction, several values at
-  once, points in parallel, one mesh for several points, modes matched between points. Studio checks a
-  sweep and does not run it.
+  once, points in parallel, one mesh for several points, modes matched between points.
 - Transfers other than `same_mesh`.
 - On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part, heated by a current or not. Ten-node tetrahedra on a structure entry that
   takes a coupled temperature, hexahedra, a thermal conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a

@@ -85,8 +85,10 @@ BUNDLED = frozenset({
     "mechanics.poroelasticity2d", "mechanics.hygrothermal3d", "mechanics.elastohydrodynamic_contact",
 })
 
-#: Studio's HTML pages, and the pages of the workspace that a document opens on.
-HTML_PAGES = frozenset({"fit.html", "geometry-lab.html", "index.html", "uncertainty.html", "workspace.html"})
+#: Studio's HTML pages, and the pages of the workspace that a document opens on. ``sweep.html`` (2027-01-02) adds no physics,
+#: no coupled loop and no record format: it gives the points of a multiphysics document to ``simcase.multiphysics.run``, which
+#: solves them through the shared layer, and shows the files that ``simcase run`` writes.
+HTML_PAGES = frozenset({"fit.html", "geometry-lab.html", "index.html", "sweep.html", "uncertainty.html", "workspace.html"})
 DOCUMENT_ROUTES = frozenset({"frames", "model3d", "physics2d", "plates-shells", "tracing", "transient-magnetics"})
 
 #: A string that names a run-record format.

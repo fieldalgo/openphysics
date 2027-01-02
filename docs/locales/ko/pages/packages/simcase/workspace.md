@@ -2369,6 +2369,11 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 데이터, 모델, 선형화 신뢰대, 곡선 아래의 잔차와 맞춤의 매개변수, 표시, 상관을 보여 줍니다. [Studio의 매개변수
 맞춤](studio_fit.md)을 보세요.
 
+## 값을 바꿔 여러 번 푸는 페이지
+
+`/sweep`은 Studio의 별도 페이지입니다. 물리가 이어진 문서를 값 하나를 바꿔 가며 `simcase run`과 똑같이 풀고, 진행, 표, 그림, CSV, 점마다의 파일을
+보이며, 결과를 이 컴퓨터에 남깁니다. [Studio에서 값을 바꿔 여러 번 풀기](studio_sweep.md)를 보세요.
+
 ## 2D 물리
 
 **Library → 2D physics**(2D 물리)를 고르면 2D 문제를 전용 화면에서 풉니다. 이 화면은 문제 종류 위의 틀입니다. 종류마다
@@ -3261,7 +3266,7 @@ Nehalem, Prescott 커널에서 float64 수마다 그 척도의 2.6e-13 안에서
   보여 주고, Connections도 열려 있는 동안 같은 상태를 보여 줍니다. **Stop run**은 엔진의 다음
   단계에서 실행을 멈춥니다. 풀고 있는 물리가 끝난 뒤, 반복 단계 안에서는 지금 반복이 끝난
   뒤입니다. 실패하거나 멈춘 실행은 부분 결과를 남기지 않습니다. Messages가 실패한 물리를
-  밝히고, 앞선 완전한 실행은 그대로 남습니다. 스윕은 검사만 하고 실행하지 않습니다(실행 이유에
+  밝히고, 앞선 완전한 실행은 그대로 남습니다. 스윕은 여기서 검사만 하고, `/sweep`의 [별도 페이지](studio_sweep.md)에서 풉니다(실행 이유에
   적힙니다). 실행 뒤 편집하면 도크와 Connections에서 입력이 바뀐 단계의 행만 **Out of date (last run: Done
   in 0.3 s)**가 됩니다. 단계의 입력은 그 물리, 그 물리로 들어오는 결합, 공유하는 형상·재료·메시·
   스터디, 그리고 그 앞의 모든 단계입니다. 광 모드로 들어오는 결합만 지우면 *Heat 1 · Done in 0.3 s*는
@@ -3332,7 +3337,7 @@ Nehalem, Prescott 커널에서 float64 수마다 그 척도의 2.6e-13 안에서
   **Leave**입니다.
   그래픽 하단은 형상의 길이 단위를 밝힙니다(“Lengths in µm; …”). 연 파일은
   서버가 먼저 읽으므로 중복 키나 JSON이 아닌 글은 이름을 밝혀 거부합니다. 저장한 파일은
-  숫자를 가장 짧은 꼴로 씁니다. 스윕은 검사하되 이 화면은 한 점만 실행합니다.
+  숫자를 가장 짧은 꼴로 씁니다. 스윕은 검사하되 이 화면은 한 점만 실행합니다. 여러 점은 [별도 페이지](studio_sweep.md)에서 풉니다.
 
 Studio는 이 문서를 `/api/multiphysics/*`(validate, run, 진행 이벤트, stop, result)로 실행하며
 `simcase.multiphysics`의 평범한 사용자로 동작합니다. 화면의 n_eff는 같은 문서를 엔진으로 푼 값과
@@ -3341,7 +3346,7 @@ Studio는 이 문서를 `/api/multiphysics/*`(validate, run, 진행 이벤트, s
 `studio_multiphysics_session_browser.mjs`),
 `tests/simcase/test_studio_multiphysics.py`와 `studio_workspace_multiphysics.cjs`가 경로와 문구를
 검사합니다. 한계: 2D 영역의 물리 가운데 여기서 편집하는 것은 열전달(`thermal.steady2d`)과 광
-모드(`em.modes2d`)뿐이고, 전달은 Same mesh뿐이며, 다중물리 스윕은 실행하지 않습니다. 형상 양식은
+모드(`em.modes2d`)뿐이고, 전달은 Same mesh뿐이며, 다중물리 스윕은 [별도 페이지](studio_sweep.md)에서 풉니다. 형상 양식은
 직사각형과 창만 고치고, 다른 도형은 파일에 쓴 대로 둡니다. 3D 성분 위의 모델은 다음 절에 있습니다.
 
 ### 3D 사슬: 전기전도 → 열 → 열응력
@@ -3519,7 +3524,7 @@ Messages가 "No problems: the model passes the check." 대신 그 거절을 보�
 코어 4개, BLAS 스레드 1개인 기계에서 한 번씩 잰 값입니다. 사면체 417,792개에서 누른 Stop은 9.5 s 뒤에 실행을 끝냈습니다.
 `tests/simcase/test_studio_multiphysics_feedback3d.py`는 경로와 화면의 말을 `simcase.run`과 견주고,
 `tools/studio_browser/multiphysics_feedback3d_browser.mjs`는 Chromium에서 두 크기로 페이지를 걷는 로컬 검사입니다.
-한계: 이 페이지에는 전도도 모델을 고치는 양식이 없고, 스윕을 실행하지 않습니다.
+한계: 이 페이지에는 전도도 모델을 고치는 양식이 없고, 스윕은 [별도 페이지](studio_sweep.md)에서 풉니다.
 
 ### 다중물리 모델의 세션 파일(버전 8)
 

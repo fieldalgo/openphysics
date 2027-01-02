@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenPhysics Studio · Solve at several values</title>
+<link rel="stylesheet" href="/sweep-assets/sweep.css"></head>
+<body>
+<header><strong>OpenPhysics <span>Studio</span></strong><h1 data-words="app">Solve at several values</h1>
+ <label><span data-words="language">Language</span> <select id="language"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select></label></header>
+<p class="note" data-words="scope"></p>
+<div class="actions" role="toolbar" data-label="commands">
+ <label><span data-words="example">Example</span> <select id="example"><option value="" data-words="choose">Choose…</option></select></label>
+ <button id="open-document" type="button" data-words="open_document">Open document</button><input id="document-file" type="file" accept=".json,application/json" hidden>
+ <button id="save-document" type="button" data-words="save_document" disabled>Save document</button>
+ <span id="document-name"></span>
+</div>
+<section id="refusal" role="alert" hidden></section>
+<main>
+ <section class="inputs" aria-labelledby="inputs-heading">
+  <h2 id="inputs-heading" data-words="inputs">What changes</h2>
+  <p id="no-document" class="note" data-words="no_document"></p>
+  <form id="sweep-form" hidden novalidate>
+   <label class="wide"><span data-words="parameter">Value to change</span><select id="parameter"></select></label>
+   <p id="now" class="note"></p>
+   <fieldset><legend data-words="values">Values</legend>
+    <label><input type="radio" name="how" value="list" checked> <span data-words="how_list">List them</span></label>
+    <label><input type="radio" name="how" value="range"> <span data-words="how_range">From one value to another</span></label>
+    <div id="list-fields"><label class="wide"><span data-words="list">Values, separated by commas</span><textarea id="values" rows="3" spellcheck="false"></textarea></label></div>
+    <div id="range-fields" class="grid" hidden>
+     <label><span data-words="from">From</span><input id="from" type="text" inputmode="decimal" spellcheck="false"></label>
+     <label><span data-words="to">To</span><input id="to" type="text" inputmode="decimal" spellcheck="false"></label>
+     <label><span data-words="count">Number of points</span><input id="count" type="text" inputmode="numeric" value="5"></label>
+    </div>
+    <label id="unit-field"><span data-words="unit">Unit</span> <select id="unit"></select></label>
+   </fieldset>
+   <p id="preview" class="note" aria-live="polite"></p>
+   <p id="values-problem" class="problem" role="alert" hidden></p>
+   <div class="run-line"><button id="run" type="submit" data-words="run" disabled>Solve all points</button></div>
+  </form>
+  <details id="told" hidden><summary></summary><ul></ul></details>
+ </section>
+ <section class="results" aria-labelledby="results-heading">
+  <h2 id="results-heading" data-words="results">Results</h2>
+  <p id="no-run" class="note" data-words="no_run"></p>
+  <div id="run-view" hidden>
+   <div class="run-list"><label><span data-words="runs">Sweeps on this computer</span> <select id="runs"></select></label>
+    <button id="remove" type="button" data-words="remove">Remove</button></div>
+   <div id="progress-line"><progress id="progress" max="1" value="0"></progress> <span id="status" role="status"></span>
+    <button id="stop" type="button" data-words="stop" hidden>Stop</button></div>
+   <p id="run-note" class="note"></p>
+   <p id="run-error" class="problem" role="alert" hidden></p>
+   <div class="run-list"><label><span data-words="number">Number to show</span> <select id="number"></select></label>
+    <label><input type="checkbox" id="every"> <span data-words="every">Show every number</span></label>
+    <a id="csv" class="button" download hidden data-words="csv">Download table (CSV)</a></div>
+   <div id="plot" class="plot"></div>
+   <div id="table" class="table-wrap" role="region" tabindex="0" data-label="points_table"></div>
+   <section id="point" aria-labelledby="point-heading" hidden><h3 id="point-heading" tabindex="-1"></h3><div id="point-body"></div></section>
+  </div>
+ </section>
+</main>
+<script type="module" src="/sweep-assets/sweep-app.mjs"></script>
+</body></html>
