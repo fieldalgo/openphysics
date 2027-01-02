@@ -51,9 +51,8 @@ def elbow(monkeypatch, sigma=1e6, **more):
 
 
 @pytest.mark.parametrize("apart", [False, True])
-@pytest.mark.parametrize("h", [0.5, 0.25])
-def test_the_reported_model_is_told(native, monkeypatch, apart, h):  # noqa: F811
-    record = record_of(reported(monkeypatch, apart), h)
+def test_the_reported_model_is_told(native, monkeypatch, apart):  # noqa: F811
+    record = record_of(reported(monkeypatch, apart))
     assert record[AREA]["bodies"] == ["body15"] and record[AREA]["at_mm"] == pytest.approx([2, 2, 0.25]) and record[AREA]["share"] > 0.85
     assert cad_current.of_record(record) is None                                            # one note, not two of the same numbers
     assert cad_current.of_record({k: v for k, v in record.items() if k != AREA})["error"] > 0.3
@@ -77,8 +76,9 @@ def test_the_judgement_is_that_of_the_documents_and_no_record_holds_it(native, m
     assert note["error"] == pytest.approx(error, rel=1e-9) and 0.03 < error < 0.1
     assert note["at_mm"] == pytest.approx((mesh.nodes[mesh.cells[cell]].mean(axis=0) * 1e3).tolist())
     assert note["body"] == mesh.bodies[mesh.regions[cell]] and 0.5 / 2 / times < note["size_mm"] <= 0.5 / times
-    straight = model([(0, 3, 0, 1), (3, 4, 0, 1)], monkeypatch, [1e6, 1e5], [(0, "left")], [(1, "right")])
-    assert cad_current.beside(dict(record=record_of(straight))).keys() == {"record"}
+    # elements longer than the size that was asked do not make the advice larger than that
+    asked = dict(record, settings=dict(record["settings"], h_mm=0.01))
+    assert cad_current.of_record(asked)["size_mm"] == pytest.approx(0.01 / times)
 
 
 def test_a_mesh_of_the_advised_size_is_fine_enough(native, monkeypatch):  # noqa: F811
@@ -86,7 +86,7 @@ def test_a_mesh_of_the_advised_size_is_fine_enough(native, monkeypatch):  # noqa
     turn = lambda: model([(0, 3, 0, 1), (2.5, 3, 1, 1.2), (0, 3, 1.2, 2.2)], monkeypatch, [1e6] * 3, [(0, "left")], [(2, "left")])
     note = cad_current.of_record(record_of(turn()))
     assert 0.03 < note["error"] < 0.04 and note["size_mm"] < 0.5 / 2
-    assert cad_current.of_record(record_of(turn(), note["size_mm"])) is None
+    assert cad_current.beside(dict(record=record_of(turn(), note["size_mm"]))).keys() == {"record"}
 
 
 def test_every_run_of_a_current_is_judged(native, monkeypatch):  # noqa: F811

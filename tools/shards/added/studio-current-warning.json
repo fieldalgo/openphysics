@@ -7,7 +7,7 @@
  "durations": {
   "seconds": {
    "tests/simcase/test_contact_at_terminals.py": 3,
-   "tests/simcase/test_studio_cad_current_mesh.py": 11
+   "tests/simcase/test_studio_cad_current_mesh.py": 6
   }
  }
 }
