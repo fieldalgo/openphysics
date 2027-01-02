@@ -400,7 +400,8 @@ def test_a_soft_spring_does_not_shorten_a_supported_solid():
 
 @pytest.mark.parametrize("how", ["bond", "section", "link", "spring"])
 def test_a_row_of_blocks_is_read_as_one_bar(how):
-    """Five cubes, 2 elements across: 46 to 49 % too stiff joined stiffly. With 6 across, or joined by springs, no warning."""
+    """Five cubes, 2 elements across: 46 to 49 % too stiff joined stiffly, 29 % on springs of E times the side. With 6 across,
+    no warning."""
     def solve(across):
         cube, gap = box_mesh(1, 1, 1, across, across, across), 0.1 if how in ("link", "spring") else 0.0
         faces = {f"b{i}_{tag}": f + i * cube.num_nodes for i in range(5) for tag, f in cube.tagged_faces.items()}
@@ -418,7 +419,7 @@ def test_a_row_of_blocks_is_read_as_one_bar(how):
                     rotational_spring_stiffness=(2e10,) * 3) for i in range(4)})}[how]
         return locking(lambda: solve_connected_elasticity_3d(mesh, prescribed_displacement=hold(mesh, 0, 0.0), **join,
                                                              **ELASTIC, **WEIGHT))
-    assert solve(2) == (None if how == "spring" else pytest.approx(5.4 if how == "link" else 5.0))
+    assert solve(2) == pytest.approx(5.4 if how in ("link", "spring") else 5.0)
     assert solve(6) is None
 
 

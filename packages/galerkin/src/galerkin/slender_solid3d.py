@@ -29,6 +29,13 @@ MIN_ACROSS = 6
 #: a solid bends when it reaches at least this many thicknesses from what holds it (84 % of a cantilever's tip
 #: deflection is bending at 2, by beam theory)
 MIN_REACH = 2
+#: four-node tetrahedra: a body that connections make of two or more solids is reported from this reach, in thicknesses:
+#: two thirds of a cantilever's tip deflection is bending there at any Poisson ratio below 0.5 (beam theory with shear)
+MIN_REACH_JOINED = 4 / 3
+#: springs between two solids join them for the reading when their joint is at least this stiff against a piece of the more
+#: compliant solid one thickness long (``_connections3d.Connected.spring_joints``). Two cubes on 2 elements across are
+#: 5 to 10.5 % too stiff from 0.04 to 0.1 and not reported; at 4 across, 0.1 is 4.9 % too stiff and reported
+SPRING_LINK = 0.1
 #: the advised size leaves this room below the limit: a mesh's elements come out up to 1.36 times the size asked for
 #: (45 meshes of simcase, both routes)
 ROOM = 1.5
@@ -94,10 +101,14 @@ def _groups(labels):
 
 def _bodies(nodes, cells, prescribed_displacement, ties=None):
     """For each solid (cells joined by shared nodes, and by the node pairs ``ties``): the numbers of its cells, its extents
-    along x, y and z, and a function of an axis that gives its reach there, or None when nothing holds it along the axis."""
+    along x, y and z, a function of an axis that gives its reach there, or None when nothing holds it along the axis, and
+    the number of solids that shared nodes alone make of it."""
     rows = np.repeat(cells[:, 0], cells.shape[1] - 1)
     ends = np.column_stack((rows, cells[:, 1:].ravel()))
-    if ties is not None:
+    alone = None
+    if ties is not None and len(ties):
+        alone = connected_components(coo_matrix((np.ones(len(ends)), ends.T), shape=(len(nodes), len(nodes))),
+                                     directed=False)[1]
         ends = np.concatenate((ends, ties))
     graph = coo_matrix((np.ones(len(ends)), ends.T), shape=(len(nodes), len(nodes)))
     labels = connected_components(graph, directed=False)[1]
@@ -115,7 +126,8 @@ def _bodies(nodes, cells, prescribed_displacement, ties=None):
             holders = members[held[members, axis]]
             plane = [k for k in range(3) if k != axis]
             return float(cKDTree(nodes[holders][:, plane]).query(x[:, plane])[0].max()) if len(holders) else None
-        yield mine, np.ptp(x, axis=0), reach
+        solids = 1 if alone is None else len(np.unique(alone[cells[mine, 0]]))
+        yield mine, np.ptp(x, axis=0), reach, solids
 
 
 def cells_across(mesh, *, prescribed_displacement):
@@ -134,7 +146,7 @@ def cells_across(mesh, *, prescribed_displacement):
     number[used] = np.arange(len(used))
     held = [(number[n], c) for n, c in prescribed_displacement if n < len(nodes) and number[n] >= 0]
     worst = None
-    for mine, extents, reach in _bodies(nodes[used], local.reshape(-1, 8), held):
+    for mine, extents, reach, _ in _bodies(nodes[used], local.reshape(-1, 8), held):
         for axis in range(3):
             across = extents[axis] / _half_volume_size(extent[mine, axis], volumes[mine])
             if worst is not None and across >= worst[0]:
@@ -163,8 +175,9 @@ def slender_solids(mesh, *, prescribed_displacement) -> list:
     return _slender(mesh, prescribed_displacement)
 
 
-def _slender(mesh, prescribed_displacement, ties=None):
-    """``slender_solids``, with the solids that the node pairs ``ties`` join read as one."""
+def _slender(mesh, prescribed_displacement, ties=None, joined=MIN_REACH):
+    """``slender_solids``, with the solids that the node pairs ``ties`` join read as one; on four-node tetrahedra such a
+    body of two or more solids is reported from ``joined`` thicknesses."""
     if isinstance(mesh, (QuadraticMesh3D, CurvedMesh3D)):
         order, linear = 2, mesh.linear_mesh
     elif isinstance(mesh, Mesh3D):
@@ -177,8 +190,9 @@ def _slender(mesh, prescribed_displacement, ties=None):
     largest = np.ptp(np.asarray(linear.nodes)[np.asarray(linear.tets)], axis=1).max(axis=1)
     volumes = np.asarray(linear.volumes(), dtype=float)
     found = []
-    for mine, extents, reaches in _bodies(nodes, tets, prescribed_displacement, ties):
+    for mine, extents, reaches, solids in _bodies(nodes, tets, prescribed_displacement, ties):
         size = _half_volume_size(largest[mine], volumes[mine])
+        least = joined if order == 1 and solids > 1 else MIN_REACH
         worst = None
         for axis in range(3):
             thickness = float(extents[axis])
@@ -187,7 +201,7 @@ def _slender(mesh, prescribed_displacement, ties=None):
             if order == 2 and np.delete(extents, axis).min() < PLATE_ELEMENTS * size * (1 - ROUNDING):
                 continue
             reach = reaches(axis)
-            if reach is None or reach < MIN_REACH * thickness * (1 - ROUNDING):
+            if reach is None or reach < least * thickness * (1 - ROUNDING):
                 continue
             if order == 2 and size ** 2 <= MAX_PLATE_RATIO * thickness * reach * (1 + ROUNDING):
                 continue
@@ -228,14 +242,23 @@ def warn_slender_solids(mesh, prescribed_displacement, four_node=True):
 
 def warn_joined_solids(mesh, system):
     """``warn_slender_solids`` for a ``_connections3d.Connected``: each solid alone, those that bonds and pretension
-    sections join as one, then with the rigid links that hold two solids, then with all links. The worst reading counts: a
+    sections join as one, then with the rigid links that hold two solids, then with all links. The three are read again
+    with the springs whose joint is at least ``SPRING_LINK`` stiff joining too and holding alone, and with bodies of two
+    or more solids reported from ``MIN_REACH_JOINED`` thicknesses on four-node tetrahedra. The worst reading counts: a
     link over four legs of joined blocks makes one wide box of them. Whether one was found, or the caller reports
     ``slender_solids`` itself."""
     if _REPORTED.get() is True:
         return True
     worst, subject = _slender(mesh, system.holders()), "the solid is"
-    for ties in (system.ties(most=0), system.ties(most=2), system.ties()):
-        found = _slender(mesh, system.holders(ties), ties) if len(ties) else []
+    readings = [(system.ties(most=most), None, MIN_REACH) for most in (0, 2, None)]
+    readings += [(system.ties(most=most, springs=SPRING_LINK), SPRING_LINK, MIN_REACH_JOINED) for most in (0, 2, None)]
+    read = set()
+    for ties, springs, joined in readings:
+        key = (ties.tobytes(), springs, joined)                       # the same reading twice gives the same result
+        if not len(ties) or key in read:
+            continue
+        read.add(key)
+        found = _slender(mesh, system.holders(ties, springs), ties, joined)
         if found and (not worst or _severity(found[0]) > _severity(worst[0]) * (1 + ROUNDING)):
             worst, subject = found, "the joined solids are"
     _warn(worst, subject)
