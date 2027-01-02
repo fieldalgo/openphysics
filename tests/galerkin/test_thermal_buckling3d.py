@@ -424,6 +424,29 @@ def test_bars_that_a_neck_joins_buckle_as_one(bar, neck):
     assert parts_of(mesh, heated(mesh, fixed, 11.0*factor*bars))
 
 
+def test_an_expansion_bounds_what_a_neck_takes_up():
+    """Without a solve: bars of 100 mm that warm by what buckles the neck between them, on the neck's own warmth alone 0.8 or less."""
+    mesh, bars = necked_bar(.1, (.003, .001, .0002), (.03, .02))
+    fixed = held(mesh, lambda x: (x[:, 0] < 1e-9) | (x[:, 0] > x[:, 0].max() - 1e-9))
+    expansion = 10*17e-6*thermal.thermal_buckling(mesh, (), **heated(mesh, fixed, 10.0*bars)).factor
+    screen = thermal.BucklingScreen(mesh, 2*expansion, youngs_modulus={"a": 117e9})
+    assert screen.bound(expansion=expansion) > 1
+    for _, part, length, _, least, _ in screen.levels:
+        if length.max() < .004:
+            assert (np.bincount(part, least)*thermal.MOVED*expansion).max() < .8
+
+
+def test_strips_on_two_sides_of_a_block_are_two_parts():
+    """The block's faces are in small triangles, each narrower than the strips are thick."""
+    box = box_mesh(.06, .01, .02, 30, 5, 20)
+    middle = box.nodes[box.tets].mean(axis=1)
+    kept = (np.abs(middle[:, 0] - .03) < .01) | (middle[:, 2] < .002)
+    used, tets = np.unique(box.tets[kept], return_inverse=True)
+    screen = thermal.BucklingScreen(Mesh3D(box.nodes[used], tets.reshape(-1, 4)), .05, youngs_modulus=1e11)
+    thin = [length for mine, _, length, *_ in screen.levels if screen.layers.thickness[mine].max() < .0021]
+    assert thin and all(np.all(length < .025) for length in thin)
+
+
 def test_an_arch_is_a_strip():
     """Its faces rise by 40 thicknesses along the part, and its cross section is flat all the same."""
     mesh, _ = strip(.1, .01, .0005, (40, 4, 1))
