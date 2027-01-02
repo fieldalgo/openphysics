@@ -424,6 +424,8 @@ export function withoutSeparated(v,d){
  let k=w.length;
  while(k>0&&w[k-1]?.code===SEPARATED_COARSE)k--;
  const tail=w.slice(k);
+ // the warning comes after every other one, or not at all
+ if(w.slice(0,k).some(x=>x?.code===SEPARATED_COARSE))return null;
  if(!tail.length)return v;
  const separated=(d?.interfaces??[]).filter(i=>i?.state==='separated').map(i=>[...i.bodies].sort().join('|'));
  const pairs=new Set();
@@ -435,7 +437,6 @@ export function withoutSeparated(v,d){
   if(!Number.isFinite(p.share)||!(p.share>0.1)||p.share>1)return null;
   pairs.add(p.pair);
  }
- if(w.slice(0,k).some(x=>x?.code===SEPARATED_COARSE))return null;
  const out={...v};
  if(k)out.warnings=w.slice(0,k);
  else{if(Object.keys(v).at(-1)!=='warnings')return null;delete out.warnings;}
