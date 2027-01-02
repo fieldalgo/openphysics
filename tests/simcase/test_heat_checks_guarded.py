@@ -120,3 +120,15 @@ def test_the_held_faces_failing_costs_nothing_of_a_thermoelastic_answer(monkeypa
     result = _run(_thermoelastic(CHIP))
     _failed(result, "The element size")
     _same(result, answer, ("temperature", "displacement", "stress", "von_mises_stress"))
+
+
+@pytest.mark.parametrize("planted", ["halved", "_given"])
+def test_the_2d_check_failing_costs_nothing(monkeypatch, planted):
+    from simcase import heat_resolution
+    from test_heat_resolution import layered
+    answer = _run(layered())
+    monkeypatch.setattr(heat_resolution, planted, _raises(IndexError))
+    result = _run(layered())
+    found = [d for d in result.doc.diagnostics if d.code == "W-CHECK-FAILED"]
+    assert len(found) == 1 and "The element size was not checked: the check failed after the solve (IndexError" in found[0].message
+    assert np.array_equal(np.asarray(result.solution.temperature), np.asarray(answer.solution.temperature))

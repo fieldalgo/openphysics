@@ -16,16 +16,19 @@ from .mesh3d import Mesh3D
 
 
 def last_step_heat_3d(mesh, *, thermal_conductivity, prescribed_temperature, linear_heat_source_density,
-                      heat_source_density=None, inward_heat_flux=None, convection=None):
+                      heat_source_density=None, inward_heat_flux=None, convection=None, preconditioner="diagonal"):
     """The ten-node steady solve of ``mesh`` (a straight ``Mesh3D``) with ``heat_source_density`` (as
     ``solve_steady_heat_3d`` takes it) plus ``linear_heat_source_density`` (T, 4) W/m^3 at the vertices of each
     tetrahedron of ``mesh.tets``: ``full_temperature`` at every node of the space (the mesh nodes, then the mid-edge
-    nodes), ``temperature`` at the mesh nodes and ``quadratic_mesh``, the space."""
+    nodes), ``temperature`` at the mesh nodes and ``quadratic_mesh``, the space. ``preconditioner`` as
+    ``solve_steady_heat_3d`` takes it, "diagonal" by default as there: a large system is solved by iteration, not
+    factored at every size."""
     if not isinstance(mesh, Mesh3D):
         raise TypeError("last_step_heat_3d takes a straight galerkin.Mesh3D")
     heat = _thermal3d_p2.solve_steady_heat(mesh, thermal_conductivity=thermal_conductivity,
                                            prescribed_temperature=prescribed_temperature,
                                            heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux,
-                                           convection=convection, linear_heat_source_density=linear_heat_source_density)
+                                           convection=convection, linear_heat_source_density=linear_heat_source_density,
+                                           preconditioner=preconditioner)
     return SimpleNamespace(full_temperature=np.asarray(heat.full_temperature), temperature=np.asarray(heat.temperature),
                            quadratic_mesh=heat.space)
