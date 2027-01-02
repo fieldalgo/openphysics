@@ -88,9 +88,13 @@ nodes are all nodes of the third body (`corner_triangle`).
 
 ## The contact corpus after this fix
 
-Two registered contact cases expect a refusal because of this defect: CT29 (a wall and a block in contact, both bonded
-to the left-out floor along the edge they share) and CT33 (P in contact with S, Q bonded to S, a left-out bridge across
-P and Q) expect `CAD_STRUCTURE` reason `contact_shared_edge`. They stay as they are in the contact corpus. Once this
-fix lands, the node split no longer joins listed bodies through a left-out one, and both must solve instead: CT29's
-contact then holds the wall and the block apart as any pair in contact, and CT33's P and S are no longer one mesh.
-Their expectations change then, in a separate commit with the old value.
+Two contact cases were registered expecting a refusal that came from this defect: CT29 (a wall and a block in contact,
+both bonded to the left-out floor along the edge they share) and CT33 (P in contact with S, Q bonded to S, a left-out
+bridge across P and Q) expected `CAD_STRUCTURE` reason `contact_shared_edge`. With the fix the node split no longer
+joins listed bodies through a left-out one, and their expectations were changed in a commit of their own, with the
+old values: CT29 now solves (the fixed faces' reactions equal the load; the wall and the block are each held, so the
+contact's own force is not gated), and CT33 is refused before the solve with `CAD_STRUCTURE_ANCHOR` reason
+`contact_free`, naming body8 and its three free motions (translation along x and y and rotation about z through (5, 5,
+7.5) mm): with the bridge's tie gone, P rests only on its frictionless contact with S. CT33b, registered with them,
+holds P on its sides so that the same contact solves, its force equal to the load. All three are wired in the contact
+corpus.
