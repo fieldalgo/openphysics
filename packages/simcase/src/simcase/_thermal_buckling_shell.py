@@ -24,6 +24,8 @@ FEW = 8
 #: cells of a curved shell up to this long, over sqrt(R h), give a factor at most 1.2 times too high; longer ones, r times that, were
 #: found up to 0.7 r^2 times too high (r to 5.5), and the buckling is then found on cells that are short enough
 LONG = 2.5
+#: beyond this r the factor grows faster than r^2 (12 to 37 times that at r = 11 to 16), and the given cells say nothing
+TOO_LONG = 8.0
 #: the factor of the temperature beside other loads is narrowed to this part of itself
 WITHIN = 0.04
 
@@ -121,7 +123,7 @@ def note(doc, mesh, solved, kw, engine, plate, finer) -> None:
         part, long = _cells(doc, kw, plate)
         coarse = False
         if long.max() > 1:
-            if not _may_buckle(mesh, solved, kw, plate, NEAR * long.max()**2):
+            if long.max() <= TOO_LONG and not _may_buckle(mesh, solved, kw, plate, NEAR * long.max()**2):
                 return
             again = finer(np.maximum(np.ceil(long).astype(int), 1))
             if again is None:
