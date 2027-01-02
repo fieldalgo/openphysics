@@ -70,7 +70,9 @@ BOUNDARY_KEYS = ("prescribed_velocity", "traction")
 MATERIAL_KEYS = {STOKES: ("dynamic_viscosity",), NAVIER_STOKES: ("dynamic_viscosity", "mass_density")}
 
 #: The Reynolds number on the hydraulic diameter above which a flow in a pipe, an annulus or a plane channel is no
-#: longer taken as laminar: the usual engineering value for the onset of transition.
+#: longer taken as laminar: the usual engineering value for the onset of transition, the upper end of the pipe values
+#: that Dou (2005, arXiv:nlin/0501049) collects (1760 to 2300). Patel and Head (1969, J. Fluid Mech. 38, 181-201) found
+#: 2000 in a pipe and 1350 in a plane channel on its full width 2h, 2700 on its hydraulic diameter 4h.
 LAMINAR_LIMIT = 2300.0
 #: W-SHALLOW-DEPTH: a floor and a ceiling would raise the pressure loss by more than this factor (registered before measuring)
 SHALLOW_FACTOR = 1.1

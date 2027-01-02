@@ -63,12 +63,38 @@ document, whose solve reads no density and gives no `duct_flow`, is warned as we
 A wall is a side held at [0, 0] over its whole length. `mean_speed` is the solved flow rate over the flow area, and
 `reynolds_number` is ρ v D_h / μ. **Above `laminar_limit`, 2300, `simcase validate` and the run warn with `W-LAMINAR-LIMIT`**,
 before the solve when a uniform velocity is given at an end: the laminar solution may not be the real pressure loss. Nothing is refused, and the solution is the same with or without the warning.
-2300 is the usual engineering value for the start of transition, not a sharp bound: a disturbed inlet can become turbulent
-near 2000, a very smooth one can stay laminar far above it.
+2300 is the upper end of the pipe transition values collected by Dou (2005, arXiv:nlin/0501049, 1760 to 2300 on the
+mean speed and the diameter), not a sharp bound. Patel and Head (1969, *J. Fluid Mech.* 38, 181–201) found transition
+at 2000 in a pipe and at 1350 in a plane channel, the latter on the mean speed and the channel's full width 2h (Dou's
+definition, Re = ρ U L / μ with L = 2h). On the hydraulic diameter 4h that is 2700, so for a plane channel 2300 warns
+somewhat early; the value is kept for every shape. A disturbed inlet can become turbulent below these values, a very
+smooth one can stay laminar far above them.
 
 No number is given, and no warning, for any other domain (a void feature, a driven or moving wall, a side without a
-wall, two different fluids), for flow between the plates of an axisymmetric component, or for `flow.stokes2d`, which reads
-no density. The [3D flow documents](flow3d.md#reynolds-number-of-a-straight-duct) judge a round or rectangular duct.
+wall, two different fluids) or for flow between the plates of an axisymmetric component. A `flow.stokes2d` run gives no
+`duct_flow` (its solve reads no density): it is warned by reading the document, from the uniform velocity given at an
+end, when its material gives a `mass_density`, and its run is judged by the creeping-flow inertia below. The [3D flow
+documents](flow3d.md#reynolds-number-of-a-straight-duct) judge a round or rectangular duct.
+
+### What the laminar limit does not judge
+
+Every kind that solves a laminar flow judges it by this limit only in a straight pipe, annulus, plane channel or 3D
+duct, empty of anything else: `flow.stokes2d`, `flow.navier_stokes2d`, `flow.stokes3d`, `flow.navier_stokes3d`, the
+transient flows, the conjugate heat kinds, the fluid–structure kinds, the `flow` block of
+[`species.transport2d`](species_transport2d.md) and the flow of [`flow.particles3d`](tracing3d.md). Not judged, with no
+word:
+
+- **a duct with something inside it** (a block to cool, a step, a post): it is not a straight duct, whatever its
+  Reynolds number;
+- **flow around a body** (a cylinder, a wing, an outer flow): it has no duct, and a transient flow past a body that sheds
+  vortices at Reynolds 100 to 200 is a correct laminar flow, so a transient flow is judged only when it is a straight
+  duct;
+- **`flow.mhd2d` in a plane channel**, whose magnetic field can keep a flow laminar well above 2300: only the
+  [duct kinds](mhd2d.md) judge that, by the Reynolds number over the Hartmann number. A `flow.mhd2d` run beyond its
+  reach stops without converging, and its refusal does not name the Reynolds number.
+
+Where the flow is not judged, compare the solved flow with a friction-factor or a published correlation before using
+it, or refine the question to a duct that is.
 
 ## Inertia that creeping flow leaves out
 
