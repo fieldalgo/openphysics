@@ -43,6 +43,8 @@ import {writeModel3dSession,documentDigest,meshIsCurrent,runIsCurrent,MAX_RUNS} 
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
 import {NEEDS_TWO,SAME_INPUTS,compareRows,keyNotes,heatRateNote,defaultPair,pairProblem,jouleCompareRows,stressCompareRows,deltaLegend,deltaRange,deltaEnds,encodeF32,inputChanges,surfaceComparison} from './workspace-model3d-compare.mjs';
+// a moving conductor's body through feature edits
+import {movingEdit} from './workspace-model3d-switches.mjs';
 // T1 (H3): the time-dependent study's settings and a time-dependent run's results
 import {isTransient,studyRow,switchStudy,setTimesRange,setTimesList,setInitialTemperature,setHeatCapacity,setSourceWindow,sourceWindow,timesOf,showTime,unevenTimesText} from './workspace-model3d-transient.mjs';
 import {isTransientRecord,recordTimes,sliderState,frameSurface,valuesRowsAt,tmaxSeries,heatRateSeries,lineGraph,probeSeriesText,BALANCE_NOTE,transientCompleteText,RANGES} from './workspace-model3d-time.mjs';
@@ -323,7 +325,9 @@ export function createModel3dView(ctx){
  function focusRow(key){const b=$('tree')?.querySelector(`[data-m3-node="${CSS.escape(key)}"]`);if(b){b.tabIndex=0;b.focus();}}
  function remove(i){
   const f=doc.geometry.components[componentName(doc)].features[i];
-  const text=deletedText(doc,i);commit(deleteFeature(doc,i));selection='geometry';lastNotice={text,undo:true};ctx.render();
+  const moved=movingEdit(doc,deleteFeature(doc,i));      // a moving conductor's body stays: the page edits no motion
+  if(moved.problem){lastNotice={text:moved.problem,undo:false,refusal:true};renderDock();return;}
+  const text=deletedText(doc,i);commit(moved.doc);selection='geometry';lastNotice={text,undo:true};ctx.render();
  }
  const componentOf=()=>doc.geometry.components[componentName(doc)];
  function fieldInput(field){
@@ -1222,7 +1226,9 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    const field=[...fieldsOf(doc,selection),...fieldsOf(doc,'domain'),...fieldsOf(doc,'mesh')].find(f=>f.key===input.dataset.m3Field);
    const out=editField(doc,field,input.value,{domain:check?.domain??null});
    if(out.problem){drafts.set(field.key,{raw:input.value,problem:out.problem});ctx.render();ctx.onHistory();return;}
-   drafts.delete(field.key);commit(out.doc);
+   const moved=movingEdit(doc,out.doc);      // a renamed body is followed; a moving conductor keeps its body and its conductor
+   if(moved.problem){drafts.delete(field.key);lastNotice={text:moved.problem,undo:false,refusal:true};ctx.render();return;}
+   drafts.delete(field.key);commit(moved.doc);
    if(out.notice){lastNotice={text:out.notice,undo:true};ctx.render();}      // mesh controls that went with the edit
   }));
   host.querySelectorAll('[data-m3-restore]').forEach(b=>b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();});
