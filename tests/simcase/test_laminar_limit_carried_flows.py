@@ -133,7 +133,7 @@ def test_a_species_flow_without_a_density_says_it_is_not_judged():
     """A Stokes flow block needs no mass_density (the shipped reactor gives none): nothing is warned, and the summary
     says why neither check was made instead of keeping quiet."""
     doc, summary, found = _run(json.loads((EXAMPLES / "species_channel_stokes_reactor.json").read_text()))
-    assert not found
+    assert not found and not [d for d in doc.diagnostics if d.code == "W-CHECK-FAILED"]      # not judged is no failure
     assert summary["flow"]["inertia_check"] == {"judged": False, "reason": "the material gives no mass_density"}
     assert summary["flow"]["duct_flow"] == {"judged": False, "reason": "the material gives no mass_density"}
 
@@ -236,3 +236,51 @@ def test_a_failing_laminar_check_of_a_particle_flow_keeps_the_paths_and_says_so(
     assert len(failed) == 1 and failed[0].path == "physics.beads"
     assert "The laminar limit of this flow was not checked" in failed[0].message
     assert _find(summary, "duct_flow")["judged"] is False
+
+
+def _arrays(result):
+    import numpy as np
+    solved = result.solved
+    if hasattr(result, "traced"):
+        return [np.asarray(result.traced.position)]
+    if hasattr(getattr(solved, "concentration", None), "items"):
+        return [np.asarray(v) for _k, v in sorted(solved.concentration.items())]
+    return [np.asarray(solved.velocity), np.asarray(solved.pressure)]
+
+
+@pytest.mark.parametrize("kind", ["species", "particles", "flow.stokes2d", "flow.stokes3d"])
+def test_a_lost_inertia_check_says_so_in_every_kind_and_keeps_the_answer(monkeypatch, kind):
+    """An error inside the creeping-flow check (here a MemoryError) costs only the check: the answer is that of a run
+    without the error, the summary says why it was not judged, and one W-CHECK-FAILED says so, as the laminar check
+    does. A check that is not made for a reason (no density, several openings) stays quiet."""
+    import numpy as np
+
+    from simcase import creeping_inertia
+    def coarse(data):                                  # the check, not the answer, is under test: 0.2 mm elements
+        data["mesh"]["element_size"] = "0.2 mm"
+    if kind == "species":
+        data = _document(CHANNEL, 1, coarse)
+    elif kind == "particles":
+        data = _document(DUCT, 1)
+    elif kind == "flow.stokes2d":
+        data = _as_flow(_document(CHANNEL, 1, coarse), kind, ("prescribed_velocity", "traction"))
+    else:
+        data = _as_flow(_document(DUCT, 1), kind, ("prescribed_velocity", "traction"))
+
+    def solved(data):
+        doc = Document.from_dict(copy.deepcopy(data))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            result = run(doc, verbose=False)
+        return getattr(result, "doc", doc), result
+
+    _doc, plain = solved(data)
+    monkeypatch.setattr(creeping_inertia, "judge", _broken(MemoryError()))
+    doc, result = solved(data)
+    failed = [d for d in doc.diagnostics if d.code == "W-CHECK-FAILED"]
+    assert len(failed) == 1 and "The inertia that creeping flow leaves out was not checked" in failed[0].message
+    assert "MemoryError" in failed[0].message
+    inertia = _find(result.summary(), "inertia_check")
+    assert inertia["judged"] is False and inertia["reason"].startswith("the check failed, MemoryError")
+    assert all(np.array_equal(a, b) for a, b in zip(_arrays(result), _arrays(plain), strict=True))
+    assert not [d for d in _doc.diagnostics if d.code == "W-CHECK-FAILED"]
