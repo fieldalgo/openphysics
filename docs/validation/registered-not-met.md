@@ -5450,8 +5450,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "found after the judging"
   - **Next action:** not documented
   - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "A warning on a run judged within 1 % is registered, not met"
-- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - The time limit of 1.5 times the run is registered, not met: 1.82 on a layer stack whose run takes 0.08 s.
-  - **Cause:** "on a layer stack whose run takes 0.08 s"
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - The time limit of 1.5 times the run is registered, not met: 1.57 on a layer stack whose run takes 0.09 s.
+  - **Cause:** "on a layer stack whose run takes 0.09 s"
   - **Next action:** not documented
   - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "The time limit of 1.5 times the run is registered, not met"
 

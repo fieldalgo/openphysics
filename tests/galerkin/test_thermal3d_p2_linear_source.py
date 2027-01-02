@@ -87,3 +87,19 @@ def test_the_public_solve_takes_no_such_source_and_a_wrong_shape_is_refused():
     with pytest.raises(ValueError, match="four finite values per tetrahedron"):
         last_step_heat_3d(mesh, thermal_conductivity=K, prescribed_temperature={"z0": 0.0},
                           linear_heat_source_density=np.zeros((mesh.num_tets, 3)))
+
+
+def test_the_last_step_solve_iterates_as_the_public_steady_solve_does(monkeypatch):
+    """Passing no preconditioner would factor at every size (31.7 s and 1.7 GB on 66,000 tetrahedra against 6.2 s)."""
+    import galerkin._last_step_heat3d as last
+    seen = []
+    inner = last._thermal3d_p2.solve_steady_heat
+
+    def watched(*args, **kwargs):
+        seen.append(kwargs.get("preconditioner"))
+        return inner(*args, **kwargs)
+    monkeypatch.setattr(last._thermal3d_p2, "solve_steady_heat", watched)
+    mesh = box_mesh(0.004, 0.004, H, 1, 1, 4)
+    last_step_heat_3d(mesh, thermal_conductivity=K, prescribed_temperature={"z0": 0.0},
+                      linear_heat_source_density=np.ones((mesh.num_tets, 4)))
+    assert seen == ["diagonal"]

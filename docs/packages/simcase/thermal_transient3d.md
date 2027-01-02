@@ -172,16 +172,22 @@ begins "at the last time only (t = … s; earlier times are not checked)". The r
   tetrahedra it leaves `W-CHECK-FAILED`. `mechanics.transient_thermoelastic3d`, which solves the same heat, does not
   make it.
 - Judged on 160 random plates with fins, chips on plates and layer stacks (seed 140, 2027-01-02), against the same
-  document and times on meshes refined twice and four times, at the last time: of 57 runs more than 5 % off, none
-  is silent (all 57 warn), 20 of them still warming. Of 20 runs more than 5 % off whose source was switched off for
+  document and times on meshes refined twice and four times, at the last time: 0 of the 57 wrong runs of the judged
+  sample (more than 5 % off) are silent, 20 of them still warming. An independent review's 45 documents, after the
+  judging, held 2 silent of 18 wrong: a plate with fins 6.4 % high and a chip 5.1 % off. Of 20 runs more than 5 % off whose source was switched off for
   their last step, none is silent. Result arrays were the same bits in all 200.
 - A warning on a run judged right is registered, not met: 1 of 38.
 - A warning on a run judged within 1 % is registered, not met: 1 of 30.
 - That run is a stack of thin layers heated in a 0.06 mm one. Its closed form puts an interface 6.5 % of the rise
   below the run, and the check's quadratic solve gives it; the meshes refined twice and four times still had one
   element through each thin layer and were off the same way (found after the judging).
-- The check took a median 15 % of the run, at most 112 MB.
-- The time limit of 1.5 times the run is registered, not met: 1.82 on a layer stack whose run takes 0.08 s.
+- The cost is judged on the code as it lands, measured alone after a review found the last-step solve factored at every
+  size: a median 15 % of the run, at most 112 MB, on that sample of at most about 3,000 tetrahedra. The first
+  measurement, on the factored solve, gave a median of 15 % and a maximum of 1.82.
+- The time limit of 1.5 times the run is registered, not met: 1.57 on a layer stack whose run takes 0.09 s.
+- On a large mesh with few steps the check can take about five times the run: on layer stacks of 50,076 and 67,368
+  tetrahedra with 4 steps it took 4.6 and 6.7 s beside runs of 1.07 and 1.45 s, with a peak memory of 402 and 492 MB
+  against 204 and 231 MB. It adds at most 31 s to the default tests.
 
 ## Radiation
 
@@ -423,6 +429,10 @@ level, not an accuracy guarantee.
 
 ## Limitations
 
+- **The samples with layers used a reference refined by element size**, which can leave one element through a thin
+  layer. Re-read afterwards against a one-dimensional solution, 4 of the 85 one-dimensional stacks of the earlier
+  samples changed class, none to a silent wrong run. The 32 of the transient sample gave 10 wrong, all warned, and 20
+  right, none warned. 39 stacks held or cooled on a side are not one-dimensional and were not re-read.
 - Bodies that meet along an edge or at a point only let heat through that depends on the mesh; `W-CONTACT-WITHOUT-AREA`
   [tells of it](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point), once for the run.
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name

@@ -93,3 +93,10 @@ def test_one_temperature_all_through_is_quiet():
     del still["physics"]["heat"]["heat_source_density"]
     codes = [d.code for d in _run(still).doc.diagnostics]
     assert "W-HEAT-RESOLUTION" not in codes and "W-SOURCE-RESOLUTION" not in codes
+
+
+def test_a_coupled_source_is_not_checked_and_says_so():
+    result = simcase.run(simcase.Document.load("examples/simcase/multiphysics_current_pulse3d.json"), verbose=False)
+    skipped = [d for d in result.doc.diagnostics if d.code == "I-HEAT-RESOLUTION-SKIPPED"]
+    assert len(skipped) == 1 and "brought in by a multiphysics coupling" in skipped[0].message
+    assert "W-HEAT-RESOLUTION" not in [d.code for d in result.doc.diagnostics]
