@@ -971,7 +971,9 @@ the pair's face along two of its edges, wherever the mesh's diagonal there cuts 
   order 2 for h 2, 1 and 0.5 mm; a temperature 345.21, 345.81 and 346.14 K against 346.11, 346.28 and 346.38 K).
 - **`W-SEPARATED-COARSE`.** Where that share of a separated pair's area is above 10 % on the mesh solved, the record's
   `values.warnings` carries `{"code": "W-SEPARATED-COARSE", "message", "params": {"pair", "share"}}` (the pair's tag
-  and the share, 0 to 1), one per pair, after the run's other warnings. The message says that the mesh is too coarse to
+  and the share, 0 to 1), one per pair, after the run's other warnings. Each mesh a part of the run is solved on counts:
+  in a listed study the listed mesh, and in a listed `thermo_structural` study also the whole mesh its heat is solved on
+  (version 16 section 18.3); a pair on both takes one entry, with the larger share. The message says that the mesh is too coarse to
   show the two bodies apart on that share and to use a smaller mesh size. A pair solved in contact takes no warning: a
   listed study's node split parts it (version 16 section 18.2), and otherwise `contact_same_group` refuses it first; were
   one left unparted, the run is refused with `CAD_STRUCTURE` `reason` `internal`, `params` `{"reason", "pair"}`.

@@ -1819,6 +1819,11 @@ def solve(volume_mesh, inputs, report, kept=None):
             from .cad_study import bodies_refusal
             return bodies_refusal(inputs["study"], several=True)  # with several meshes: not built
         mesh = hmesh.listed(listed, inputs.get("contact_faces"))
+        if inputs["kind"] == "thermo_structural":
+            # cad_document_v17.md section 16: the heat part is solved on the whole mesh, so its glued shares count
+            # with the listed mesh's (a pair in both gives one warning, with the larger share)
+            from .cad_study import glued_seen
+            glued_seen().append((True, hmesh.glued))
     if inputs["kind"] == "modes":                        # cad_document_v17.md section 3
         from . import cad_modes
         return cad_modes.solve(mesh, inputs, report)

@@ -1129,7 +1129,8 @@ class Mesh:
 #: cad_document_v17.md section 16: a separated pair with more than this share of its area on triangles the mesh does
 #: not part gives W-SEPARATED-COARSE
 SEPARATED_COARSE = 0.10
-#: the glued shares of the meshes this process built in its current solve, ``(listed, {tag: share})`` in order; read
+#: the glued shares of the meshes this process built in its current solve, ``(listed, {tag: share})`` in order, with
+#: ``listed`` true for a mesh a run with a listed mesh solves on (the listed one, or the whole one solved too); read
 #: and written through ``glued_seen``, since the solve child runs this module as ``__main__`` as well
 _GLUED = []
 
@@ -1170,8 +1171,9 @@ def _apart_of(traces, nodes):
 
 def separated_warnings(contact_tags=()):
     """W-SEPARATED-COARSE (cad_document_v17.md section 16) for each pair whose glued share (``_apart_of``) on the
-    solved meshes exceeds ``SEPARATED_COARSE``: the listed meshes' where the run built one, else every mesh's, the
-    largest share of a tag; pairs solved in contact (``contact_tags``) are left to the contact solve."""
+    solved meshes exceeds ``SEPARATED_COARSE``: where the run built a listed mesh, the meshes marked solved (the
+    listed one, and the whole one where a part such as a thermo_structural study's heat is solved on it), else every
+    mesh's, the largest share of a tag; pairs solved in contact (``contact_tags``) are left to the contact solve."""
     seen = glued_seen()
     listed = [g for is_listed, g in seen if is_listed]
     shares = {}
