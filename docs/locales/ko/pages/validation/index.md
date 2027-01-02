@@ -45,6 +45,7 @@
 - [CAD 정리와 영역 수용 기준(사전 등록)](../packages/simcase/cad_cleanup_acceptance.md)
 - [CAD 2차 요소 수용 기준(사전 등록)](../packages/simcase/cad_order2_acceptance.md)
 - [CAD 큰 모델 부분 재계산 수용 기준(사전 등록)](../packages/simcase/cad_partial_acceptance.md)
+- [바디를 나열한 CAD 스터디: 빠진 바디를 거쳐 이어진 바디(사전 등록)](../packages/simcase/cad_listed_split_acceptance.md)
 - [정상 열전도 경계 headless 독립 수용](../packages/simcase/steady_boundary_independent_validation.md)
 - [정상열 Studio 독립 검증](../packages/simcase/studio_thermal_independent_validation.md)
 - [과도 Studio 독립 수용](../packages/simcase/studio_transient_thermal_independent_validation.md)
