@@ -1013,7 +1013,7 @@ Checks of a swept material value and of a swept convection or radiation, fixed b
 | M6 a physics that the program would wrongly take as not reached | its view's text is compared at every point | solved again, the points as by hand | as stated |
 | M7 a table, a model, a library reference, a list, a whole record, a property that no physics of the document reads, another key under `convection` | `E-CONTRACT` at `study.parameter`, in words that say why | as stated | as stated |
 | M8 a swept material value with two workers | without workers | byte for byte | the same |
-| M9 the sweeps that were taken before | S1 to S11, C1 to C11, P1 to P8 | their tests, unchanged | passed |
+| M9 the sweeps that were taken before | S1 to S11, C1 to C11, P1 to P8 | their tests, unchanged | passed; one row that said that a material value is refused was changed |
 
 ## Results: `multiphysics-run-v1`
 
