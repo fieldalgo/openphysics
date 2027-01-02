@@ -711,7 +711,9 @@ function otherMesh(m,{heat,electric,saved,either,receives,bodies,conducting,face
  const keys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(heat?['temperature_k']:[]),
   ...(heat&&perTime?['saved_s']:[]),...(electric?['potential_v','current_density_a_m2','conducting_regions']:[]),
   ...receives.filter(k=>!(heat&&k==='temperature_k'))];
- if(!exactly(f,keys)||nodes!==m.nodes||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
+ // nodes_m is after the node split at the mesh's separated pairs, as the own field's; m.nodes counts the
+ // mesh as built, before the split doubles the nodes of a separated pair's face, so the field has at least as many
+ if(!exactly(f,keys)||!Number.isSafeInteger(nodes)||nodes<m.nodes||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!exactly(f.boundary_faces,faces))return false;
  const temps=perTime?(Array.isArray(f.temperature_k)&&f.temperature_k.length===saved.length?f.temperature_k:null):[f.temperature_k];
  if((heat||receives.includes('temperature_k'))&&!(temps&&temps.every(x=>bytesOf(x)===nodes*8)))return false;
