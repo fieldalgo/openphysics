@@ -24,7 +24,8 @@ FEW = 8
 #: cells of a curved shell up to this long, over sqrt(R h), give a factor at most 1.2 times too high; longer ones, r times that, were
 #: found up to 0.7 r^2 times too high (r to 5.5), and the buckling is then found on cells that are short enough
 LONG = 2.5
-#: beyond this r the factor grows faster than r^2 (12 to 37 times that at r = 11 to 16), and the given cells say nothing
+#: beyond this r the factor grows faster than r^2 (at r = 11 to 16, 1.4 times that, and 12 to 37 times with only the
+#: curved sides held), and the given cells say nothing
 TOO_LONG = 8.0
 #: the factor of the temperature beside other loads is narrowed to this part of itself
 WITHIN = 0.04

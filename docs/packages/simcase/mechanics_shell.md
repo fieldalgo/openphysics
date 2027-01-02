@@ -313,6 +313,9 @@ held on all sides buckles at 19 K.
 - On long cells a thin curved shell holds far too much: 24 times on 4 cells to a side of a 100 × 100 mm cylinder of 100 mm radius and
   0.03 mm thickness. Where cells are longer than 2.5 √(R h), the buckling is found on cells that are not; where that takes too many
   triangles, `W-CHECK-FAILED` says that it was not settled.
+- To save that second mesh, cells r times 2.5 √(R h) long are trusted when they hold 1.4 r² times the loads: on 3 to 8 cells to a side
+  they came out at 0.16 to 0.77 of r² times too high. On 2 cells to a side (r of 11 to 16) it was 1.3 to 1.4 times r², and 12 to 37
+  times r² with only the curved sides held. So above r = 8 the shorter cells are always used, whatever the given ones say.
 - Without `temperature_change` and `temperature_gradient` nothing is looked at. With them it takes one more factorization, and about ten
   where other loads act and it buckles.
 - It is the buckling of a perfect flat or curved piece by linear theory. A stack that is not symmetric bends from the start.
