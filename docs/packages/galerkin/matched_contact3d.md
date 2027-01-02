@@ -156,29 +156,12 @@ and `inner_iterations` counts the MINRES steps of its solves over all sets (0 wh
 
 ## Normals of CAD faces
 
-Two functions give the `normals` entry of a pair from what a CAD mesh holds: the vertices of the contact face's
-triangles and the exact surface points at their edges' middles.
+A pair's `normals` entry is best given in closed form from the CAD surface a face lies on (the CAD server does so
+from its kernel's values). For a free-form face, one function gives it from what a CAD mesh holds:
 
-- `fitted_normals(kind, points, rough_normals)` fits a surface of `kind` (`SURFACE_KINDS`: plane, cylinder, cone,
-  sphere, torus) to `points` (K, 3), in any length unit, starting from a rough unit normal at each point (the mean of
-  the triangles' normals at a vertex). It returns the callable and the largest distance of a point from the fitted
-  surface. On exact points the normals are exact to rounding: at most 1.1e-15 rad on part or all of each kind of face,
-  turned and moved, from rough normals 0.1 rad off; 3.2e-15 rad on cylinder, cone and sphere faces meshed by the CAD
-  route.
 - `patch_normals(nodes)` takes per contact triangle (F, 6, 3) its three vertices and the points of its edges 01, 12
-  and 20, and gives at each point the normal of the quadratic triangle that holds it: for a free-form face. It is
-  second order, not exact: 2.0e-3 rad at a size of 1 mm and 5.0e-4 rad at 0.5 mm on a CAD mesh.
-
-```python
-import numpy as np
-from galerkin.matched_contact3d import fitted_normals
-
-angle = np.linspace(0.0, 2 * np.pi, 24, endpoint=False)
-points = np.column_stack([np.cos(angle), np.sin(angle), np.linspace(0.0, 1.0, 24)])   # on a cylinder of radius 1
-rough = np.column_stack([np.cos(angle), np.sin(angle), np.zeros(24)])
-normal, distance = fitted_normals("cylinder", points, rough)
-normal(points[:3], rough[:3])                                                          # the outward normals
-```
+  and 20, and gives at each point the normal of the quadratic triangle that holds it. It is second order, not exact:
+  2.0e-3 rad at a size of 1 mm and 5.0e-4 rad at 0.5 mm on a CAD mesh.
 
 **Limit.** A face whose normals are only approximate, such as a free-form face fitted by `patch_normals`, can make a
 motion that it leaves free look held: the holding check sees a singular value of the order of the normals' error, far
