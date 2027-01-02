@@ -93,6 +93,7 @@ def test_what_is_told_is_what_the_current_loses_when_the_corner_is_parted():
     ("thermoelectric.steady3d", dict(prescribed_temperature={"hot": "300 K", "cold": "300 K"}, initial_temperature="300 K",
                                      iteration={"temperature_tolerance": "1e-6 K"}),
      {"thermal_conductivity": "50 W/(m K)", "seebeck_coefficient": "1e-6 V/K"}),
+    ("electrochemistry.secondary2d", dict(temperature="298.15 K"), {}),
     ("em.electroquasistatic2d", dict(frequency={"unit": "Hz", "values": [50]}), {"relative_permittivity": 1}),
     ("em.transient_electroquasistatic2d", {}, {"relative_permittivity": 1})])
 def test_every_way_a_document_asks_looks_at_its_terminals(kind, entry, materials):
@@ -109,6 +110,19 @@ def test_every_way_a_document_asks_looks_at_its_terminals(kind, entry, materials
     assert "the conductor high and the boundary hot meet only" in note.message
 
 
+def test_of_a_terminal_and_a_conductor_that_which_passes_more_is_named():
+    """All the current goes from ``high`` over the far corner to ``last``, and a little less of it from the terminal to ``high``."""
+    document = blocks(1e3)
+    component = document["geometry"]["components"]["c"]
+    component["domain"].update(xmax=2, ymax=3)
+    component["background"]["material"] = "none"
+    component["features"].append({"type": "rect", "name": "last", "material": "high", "x": 1, "y": 2, "w": 1, "h": 1})
+    component["selections"]["cold"] = {"boundary": {"provenance": "last.right"}}
+    document["materials"]["none"] = {"electrical_conductivity": "1e-6 S/m"}
+    (note,), _ = told(document)
+    assert note.message.startswith("the conductors high and last meet only at a point near (0.001, 0.002) m")
+
+
 def test_a_side_between_two_terminals_is_a_side_on_one():
     """Two triangles of one conductor, the corner of the first belonging to the other terminal: both have a side on a terminal."""
     from types import SimpleNamespace
@@ -119,3 +133,7 @@ def test_a_side_between_two_terminals_is_a_side_on_one():
     assert not len(contacts._bare(level, ends)[2])
     assert contacts._bare(level, {"one": [1]})[3].tolist() == [1, 1] and contacts.none(np.ones(2), ends) is contacts.none(np.ones(2))
     assert not len(contacts._bare(level, {"one": [1]}, skip=[1])[2])
+    # a side between two cells of a conductor is no side on the terminal that holds its ends
+    pair = contact_without_area.Contacts(SimpleNamespace(nodes=mesh.nodes[[0, 1, 3, 4]], num_nodes=4, region_names=["a"],
+                                                         triangles=np.array([[0, 1, 2], [0, 1, 3]]), regions=np.zeros(2, dtype=int)))
+    assert pair._bare(pair.levels(np.ones(2))[0], {"one": [0, 1]})[3].tolist() == [0, 1]
