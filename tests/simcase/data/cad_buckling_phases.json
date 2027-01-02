@@ -1,0 +1,150 @@
+{
+ "about": "cad_document_v17.md section 17.10: nine whole buckling runs at element order 2, the default threads, the phases timed apart in the solve child: prestress_s the order 2 structural solve (cad_structure_p2.run), search_s the buckling search after it (factor, shift-invert search and refinement). counted: the expected tetrahedra before meshing; volume_share: the share of the count the volume gives; entries: the factor's counted entries (cad_fill); peak_mb: the child's peak.",
+ "processor": "Intel Xeon 2.30 GHz, 4 cores, 15 GB; default memory limit 10,255 MB",
+ "runs": [
+  {
+   "section_mm": [
+    20.0,
+    20.0
+   ],
+   "length_mm": 20.0,
+   "h_mm": 2.0,
+   "tetrahedra": 6085,
+   "counted": 6183.0,
+   "volume_share": 0.766,
+   "unknowns": 28137,
+   "entries": 28268451,
+   "peak_mb": 534,
+   "prestress_s": 2.1,
+   "search_s": 8.9
+  },
+  {
+   "section_mm": [
+    20.0,
+    20.0
+   ],
+   "length_mm": 20.0,
+   "h_mm": 1.5,
+   "tetrahedra": 13526,
+   "counted": 13797.3,
+   "volume_share": 0.813,
+   "unknowns": 60699,
+   "entries": 85480929,
+   "peak_mb": 1156,
+   "prestress_s": 8.2,
+   "search_s": 25.6
+  },
+  {
+   "section_mm": [
+    20.0,
+    10.0
+   ],
+   "length_mm": 200.0,
+   "h_mm": 2.5,
+   "tetrahedra": 17349,
+   "counted": 16910.4,
+   "volume_share": 0.717,
+   "unknowns": 89352,
+   "entries": 53603046,
+   "peak_mb": 1227,
+   "prestress_s": 8.3,
+   "search_s": 15.0
+  },
+  {
+   "section_mm": [
+    20.0,
+    10.0
+   ],
+   "length_mm": 200.0,
+   "h_mm": 1.5,
+   "tetrahedra": 69310,
+   "counted": 69416.0,
+   "volume_share": 0.808,
+   "unknowns": 330681,
+   "entries": 403645527,
+   "peak_mb": 5113,
+   "prestress_s": 55.3,
+   "search_s": 92.9
+  },
+  {
+   "section_mm": [
+    20.0,
+    10.0
+   ],
+   "length_mm": 300.0,
+   "h_mm": 2.0,
+   "tetrahedra": 46500,
+   "counted": 46614.0,
+   "volume_share": 0.762,
+   "unknowns": 231144,
+   "entries": 195495417,
+   "peak_mb": 3169,
+   "prestress_s": 28.6,
+   "search_s": 51.8
+  },
+  {
+   "section_mm": [
+    40.0,
+    20.0
+   ],
+   "length_mm": 200.0,
+   "h_mm": 2.0,
+   "tetrahedra": 107011,
+   "counted": 110136.0,
+   "volume_share": 0.86,
+   "unknowns": 483525,
+   "entries": 957907953,
+   "peak_mb": 10166,
+   "prestress_s": 210.0,
+   "search_s": 262.8
+  },
+  {
+   "section_mm": [
+    40.0,
+    2.0
+   ],
+   "length_mm": 200.0,
+   "h_mm": 2.0,
+   "tetrahedra": 21343,
+   "counted": 19707.6,
+   "volume_share": 0.48,
+   "unknowns": 125226,
+   "entries": 50753943,
+   "peak_mb": 1411,
+   "prestress_s": 9.7,
+   "search_s": 22.7
+  },
+  {
+   "section_mm": [
+    10.0,
+    5.0
+   ],
+   "length_mm": 200.0,
+   "h_mm": 1.5,
+   "tetrahedra": 21904,
+   "counted": 20574.0,
+   "volume_share": 0.682,
+   "unknowns": 116811,
+   "entries": 59965002,
+   "peak_mb": 1473,
+   "prestress_s": 10.8,
+   "search_s": 19.9
+  },
+  {
+   "section_mm": [
+    20.0,
+    10.0
+   ],
+   "length_mm": 200.0,
+   "h_mm": 1.25,
+   "tetrahedra": 115461,
+   "counted": 116117.8,
+   "volume_share": 0.835,
+   "unknowns": 537585,
+   "entries": 843977430,
+   "peak_mb": 9553,
+   "prestress_s": 657.0,
+   "search_s": 206.2
+  }
+ ]
+}

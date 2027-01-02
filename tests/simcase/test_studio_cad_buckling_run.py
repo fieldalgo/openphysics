@@ -233,6 +233,32 @@ def test_the_estimate_answers_as_for_modes_with_buckling_s_own_figures():
     assert mine["memory_advice_mb"] != modes["memory_advice_mb"]
 
 
+
+@pytest.mark.parametrize("used", ["amg", "diagonal"])
+def test_buckling_s_time_is_the_order_2_structure_s_and_its_search(monkeypatch, used):
+    """Section 17.10: the time of a buckling study is the order 2 structure's line (its prestress, with the structure's
+    own preconditioner) and the search's, both at 1.2 times the expected tetrahedra."""
+    from simcase.studio import cad_limits, cad_structure_p2
+    monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda: used)
+    mine = cad_study.estimate(document(), "study7", 5.0)
+    counted = mine["counted"]
+    structure = cad_limits.expected_time_s(["structural_p2"], counted, once=True)
+    search = cad_limits.BUCKLING_SEARCH_SLOPE * cad_limits.TIME_FACTOR * counted / 1000.0
+    assert mine["time_s"] == math.ceil((structure + search) * 10 - 1e-9) / 10
+    assert mine["time_margin"] == cad_limits.TIME_FACTOR
+
+
+def test_the_search_s_slope_is_above_every_measured_search():
+    """Section 17.10: the search's slope is the largest search s per 1000 tetrahedra of the nine measured runs, rounded
+    up at the third decimal, so that every run's search is at or below its line."""
+    from simcase.studio import cad_limits
+    runs = json.loads((Path(__file__).parent / "data" / "cad_buckling_phases.json").read_text())["runs"]
+    assert len(runs) == 9 and min(r["tetrahedra"] for r in runs) > 5000
+    largest = max(r["search_s"] / r["tetrahedra"] * 1000.0 for r in runs)
+    assert cad_limits.BUCKLING_SEARCH_SLOPE == math.ceil(largest * 1000) / 1000
+    assert all(r["search_s"] <= cad_limits.BUCKLING_SEARCH_SLOPE * r["tetrahedra"] / 1000.0 for r in runs)
+
+
 URL = "/api/model3d/cad/runs"
 
 
@@ -344,3 +370,40 @@ def test_the_unknowns_limit_does_not_advise_order_1_for_buckling():
     assert refusal["params"]["reason"] == "unknowns" and "element order 1" not in refusal["refused"]
     other = cad_limits.after_meshing_refusal(["structural_p2"], 1000, 200_000, edges=200_000)
     assert other["refused"].endswith("use a larger mesh size or element order 1.")
+
+
+def _cube(h):
+    doc = document()
+    sketch = doc["commands"][0]
+    for c in sketch["constraints"]:
+        if c["id"] in ("width", "height"):
+            c["value"] = 20.0
+    sketch["points"] = [{"id": "a", "xy": [0.01, -0.01]}, {"id": "b", "xy": [20.01, 0.01]}, {"id": "c", "xy": [19.99, 20.01]},
+                        {"id": "d", "xy": [-0.01, 19.99]}]
+    doc["commands"][1]["depth"] = 20.0
+    return doc
+
+
+def test_buckling_s_own_bytes_let_a_cube_that_fits_run(monkeypatch):
+    """Section 17.10: a 20 mm cube at 2 mm peaks at about 534 MB from 151 MB held in a fresh study child (measured). The
+    count is made before the prestress with buckling's own 10.6 bytes per counted entry, so under 560 MB it runs (the
+    count after the prestress with modes' 13.4 bytes gave 642 MB and refused it)."""
+    from simcase.studio import cad_fill, cad_limits, cad_memory
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "560")
+    monkeypatch.setattr(cad_memory, "resident_mb", lambda: 151.0)
+    seen, original = [], cad_fill.modes_check
+    monkeypatch.setattr(cad_fill, "modes_check", lambda *a, **k: seen.append((a, k)) or original(*a, **k))
+    solved = run(_cube(2.0), h=2.0)
+    assert "refused" not in solved, solved
+    (args, kwargs), = seen
+    assert args[4] == cad_fill.BUCKLING_LOW_BYTES == 10.6 and kwargs == {"headroom": True}
+
+
+def test_a_part_that_cannot_fit_is_refused_before_the_prestress(monkeypatch):
+    from simcase.studio import cad_limits, cad_memory, cad_structure_p2
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "560")
+    monkeypatch.setattr(cad_memory, "resident_mb", lambda: 400.0)
+    monkeypatch.setattr(cad_structure_p2, "run", lambda *a, **k: pytest.fail("the prestress was solved"))
+    solved = run(_cube(2.0), h=2.0)
+    assert solved["code"] == "CAD_STRUCTURE" and solved["params"]["reason"] == "buckling_memory", solved
+    assert set(solved["params"]) == {"reason", "unknowns", "factor_mb", "limit_mb"}

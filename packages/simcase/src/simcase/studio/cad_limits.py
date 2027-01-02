@@ -42,11 +42,14 @@ MODES_TIME_SLOPES = {"modes": 0.281, "modes_p2": 1.885}
 #: (neither is used for the other): fitted on the 16 second-order engine runs of more than 5000 tetrahedra in
 #: studies/cad_buckling_results.jsonl (one thread, the prestress solved in the engine), 6,626 to 152,651 tetrahedra. The
 #: memory line the smallest (MB - base) per 1000 tetrahedra rounded down (57.205, the column at 2.5 mm), the advice every
-#: run at or below 0.95 of it (81.028, the column at 1.25 mm), the time the largest (s - TIME_BASE_S) per 1000 tetrahedra
-#: rounded up (2.198, the plate at 0.7 mm)
+#: run at or below 0.95 of it (81.028, the column at 1.25 mm)
 BUCKLING_MEMORY = {"buckling_p2": (145.0, 57.205)}
 BUCKLING_ADVICE = {"buckling_p2": (145.0, 81.028)}
-BUCKLING_TIME_SLOPES = {"buckling_p2": 2.198}
+#: s per 1000 tetrahedra of a buckling study's search after its prestress, which takes the order 2 structure's line
+#: (``time_s``): the largest search s per 1000 tetrahedra of the nine runs of tests/simcase/data/cad_buckling_phases.json
+#: (the 40 x 20 mm section at 2 mm, 107,011 tetrahedra, 262.8 s), rounded up at the third decimal. Not measured above
+#: 115,461 tetrahedra
+BUCKLING_SEARCH_SLOPE = 2.456
 #: MB per 1000 tetrahedra, by kind of solve: the largest (measured MB - 115) per 1000 tetrahedra over the
 #: runs of more than 5000 tetrahedra, rounded up at the third decimal, so that every measured run is at or below
 #: its line (fitted with the first base, 115 MB; a larger base keeps every run below)
@@ -732,15 +735,17 @@ def time_s(kinds, tetrahedra, steps=0, contact=False):
     ``TIME_SLOPE_HEAT_ORDER2_AMG``. ``contact``: a first-order structure that solves pairs in contact takes
     ``TIME_SLOPE_CONTACT`` (cad_document_v17.md section 11.10), or ``TIME_SLOPE_CONTACT_HELD`` where ``contact`` is
     "held" (a group held in some direction by the contact alone), one at order 2 ``TIME_SLOPE_CONTACT_P2``, with AMG or
-    without."""
-    slopes = {**TIME_SLOPES, **TIME_SLOPES_P2, **MODES_TIME_SLOPES, **BUCKLING_TIME_SLOPES}
-    if "structural_p2" in kinds or "heat_run_order2" in kinds:
+    without. A buckling study (``buckling_p2``) takes the order 2 structure's slope and ``BUCKLING_SEARCH_SLOPE``."""
+    slopes = {**TIME_SLOPES, **TIME_SLOPES_P2, **MODES_TIME_SLOPES}
+    if "structural_p2" in kinds or "heat_run_order2" in kinds or "buckling_p2" in kinds:
         from .cad_structure_p2 import preconditioner
         if preconditioner() == "amg":
             slopes.update(structural_p2=TIME_SLOPE_P2_AMG, heat_run_order2=TIME_SLOPE_HEAT_ORDER2_AMG)
     if contact:
         slopes.update(structural=TIME_SLOPE_CONTACT_HELD if contact == "held" else TIME_SLOPE_CONTACT,
                       structural_p2=TIME_SLOPE_CONTACT_P2)
+    # cad_document_v17.md section 17.10: a buckling study solves the order 2 structure (its prestress) and then searches
+    slopes["buckling_p2"] = slopes["structural_p2"] + BUCKLING_SEARCH_SLOPE
     value = TIME_BASE_S + sum(slopes[kind] for kind in kinds) * tetrahedra / 1000.0
     if "transient_heat" in kinds:
         value += TIME_STEP_SLOPE * tetrahedra / 1000.0 * max(0, int(steps) - CALIBRATED_STEPS)

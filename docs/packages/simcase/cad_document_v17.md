@@ -10,8 +10,8 @@ All 12 cases of section 8 are wired and run ([acceptance](cad_modes_acceptance.m
 between bodies, is implemented: Studio, the CAD worker and the server read, check and solve it, and 18 of its 19 cases
 are wired ([contact acceptance](cad_contact_acceptance.md); CT10 compares other corpora's records and is run by a
 script). A later change that corrects this
-page updates it, its Korean page and the tests together. Section 17, linear buckling, is a contract whose decisions are taken; it is not yet
-built.
+page updates it, its Korean page and the tests together. Section 17, linear buckling, is built in the readers and the server (section 17's status
+says what follows).
 
 **Why a new version.** The study kind `modes` is unknown to a version 16 reader (`CAD_SCHEMA`). A version 17 file is
 refused by version 16 readers with `CAD_VERSION_NEWER`. The interface state `contact` of section 11 is
@@ -1085,10 +1085,15 @@ as for `modes` (section 3). Against the closed form of the round tube, the strai
 
 | Size asked (mm) | Tetrahedra | Segments round the outer circle | Factor against the round tube's closed form | Polygon's section alone, I/A against the circle's |
 |---|---|---|---|---|
-| 10, 5 or 3 (the same mesh) | 11,742 | 23 | −0.80 % | −1.29 % |
+| 10, 5 or 3 (the same mesh) | 11,742 | 23 | −0.80 % | −1.24 % |
 | 2 | 21,576 | | −0.56 % | |
-| 1.5 | 37,422 | 42 | −0.36 % | −0.43 % |
-| 1 | 84,234 | 63 | −0.21 % | −0.18 % |
+| 1.5 | 37,422 | 42 | −0.36 % | −0.37 % |
+| 1 | 84,234 | 63 | −0.21 % | −0.17 % |
+
+The last column is the formula of regular polygons inscribed in both circles with the outer circle's segments, n of
+them of circumradius R: area n R² sin(2π/n) / 2 and second moment n R⁴ sin(2π/n) (2 + cos(2π/n)) / 24, which tend to the
+circle's π R² and π R⁴ / 4; the tube is the outer polygon less the inner. The factors are those of
+`studies/cad_buckling_results.jsonl`.
 
 At the usual sizes (3 to 10 mm for this tube the mesher makes the same mesh, its size set by the wall and the curve) the
 factor is 0.8 % low, always below the round tube's. Most of it is the polygon's smaller section; the rest is the elements'
@@ -1219,7 +1224,7 @@ In the order they are checked, after the reader's:
 | `CAD_STRUCTURE` `reason` `buckling_displacement` | a `displacement` support of a solved body with a value other than 0, before meshing; `params` `{"reason", "conditions"}`, their IDs in the document's order. Words: "A buckling study multiplies every load by its factor, and a displacement held at a value other than 0 would be multiplied too. Hold it at 0, or use a force or a pressure." |
 | the refusals of a `structural` study at order 2 | its materials, supports, rigid motion, limits and memory (version 16) |
 | `CAD_STRUCTURE` `reason` `buckling_no_load` | no `pressure`, `force` or acceleration loads a solved body, before meshing; or the loads cancel (a prestress of zero), after the prestress |
-| `CAD_STRUCTURE` `reason` `buckling_memory` | section 17.10; `params` `{"reason", "unknowns", "factor_mb", "limit_mb"}` |
+| `CAD_STRUCTURE` `reason` `buckling_memory` | section 17.10, after meshing and before the prestress is solved (so before the structural solve's own refusals and loads that cancel); `params` `{"reason", "unknowns", "factor_mb", "limit_mb"}` |
 | `CAD_STRUCTURE` `reason` `buckling_none` | no positive factor below the load at which the prestress reaches Young's modulus; `params` `{"reason", "limit"}`. Words: "The loads only pull the part, or press it too little to buckle it before its stress reaches Young's modulus: there is no buckling load. If the loads are meant to press the part, reverse them." |
 | `CAD_STRUCTURE` `reason` `buckling_count` | fewer positive factors than `count`, or `count` above the free components; `params` `{"reason", "count", "found"}`. Rare: with `count` at most 40 it was not reached on any part tried, a 20 mm cube having 40 positive factors on the coarsest meshes; it is tested at the engine, and the server's reading of the engine's words by a unit test |
 | `CAD_STRUCTURE` `reason` `buckling` | the engine's refusal of a residual, with its words; a record that fails its checks (section 17.7) |
@@ -1275,12 +1280,13 @@ as it would not fit in this machine's 15 GB.
 
 What the numbers say:
 
-- **Order 2 converges** within 0.2 % of the beam references on the column from 1,947 tetrahedra on; its last 0.19 % above
+- **Order 2 converges** within 0.25 % of the beam references on the column from 1,947 tetrahedra on; its last 0.19 % above
   the shear-corrected Euler load is the 3D clamped face (galerkin's buckling page, limits). The tube at order 2 converges
   from below as its polygon approaches the circle (h²).
 - **Order 1 is unusable for slender and thin parts at CAD sizes**: the plate, 2 mm thick, with one or two elements
   through its thickness, is 2 to 4.4 times too stiff at every size measured.
-- **Equal factors.** The square column's two directions come out equal to 2 × 10⁻⁵ at order 1 and to 10⁻⁶ at order 2
+- **Equal factors.** The square column's two directions come out equal to 2.4 × 10⁻⁴ at order 1 at best (106.43549 and
+  106.46062 at 1.25 mm) and to 10⁻⁶ at order 2
   (102.84044 and 102.84058); the tube's to 10⁻⁵. The record must not rely on their order (section 17.7).
 - **A stocky part.** A cube 20 mm on a side, held on its base and pressed on its top, is not refused: its first factor is
   23,573 at order 2 and 2.5 mm (27,196 at order 1 and 5 mm), so the study would say that it buckles at a pressure of
@@ -1329,8 +1335,12 @@ What refuses, and how it is counted, is section 6's machinery for `modes`, with 
 - before meshing, the expected tetrahedra set a memory figure that refuses (`CAD_MESH_LIMIT` `reason` `memory`) and an
   advice and a time that refuse nothing, as section 6 says, with buckling's own coefficients;
 - after meshing, the same line at the mesh's own tetrahedra (`CAD_RESULT_LIMIT` `reason` `memory`), then, before the
-  factorization, the count of the factor's entries (`simcase.modes_factor_counts`, the same factor) with buckling's own
-  bytes per counted entry, refused with `buckling_memory` above the run's memory limit. The watchdog of the run stays;
+  prestress is solved, the count of the factor's entries (`simcase.modes_factor_counts`, the same factor) with
+  buckling's own bytes per counted entry over what the run holds then, refused with `buckling_memory` above the run's
+  memory limit, so that a part that cannot fit is refused at once and not after its prestress. The count's child may
+  use what the run may still use (the limit less what it holds), not section 6's share of the limit: it ends before
+  anything is factored, and the share stopped the count of parts that fit under small limits. The watchdog of the run
+  stays;
 - the record holds `count` shapes, so section 6's limit on a record's fields applies as it is.
 
 Buckling's coefficients are fitted on its own runs by section 6's rules. The figures of `modes` are not changed and not
@@ -1338,9 +1348,22 @@ used for buckling. Fitted on the 16 second-order engine runs of more than 5,000 
 tetrahedra, one thread, the prestress solved in the engine): the memory line that refuses is 145 MB plus 57.205 MB for
 every 1,000 tetrahedra (the smallest, the column at 2.5 mm), taken before meshing at 0.73 times the expected tetrahedra
 as for `modes` (a figure of the mesher, not of the solve) and after meshing at the mesh's own; the advice 145 MB plus
-81.028 MB (every run at or below 0.95 of it); the time 2.2 s plus 2.198 s for every 1,000 of 1.2 times the expected
-tetrahedra (the largest, the plate at 0.7 mm). The count before the factorization takes section 6's bytes per counted
-entry, the same factor of K. Whole Studio runs check these figures.
+81.028 MB (every run at or below 0.95 of it). The time is that of the order 2 structural study of the same part, the
+prestress (version 16 section 15.6's line, with the structure's own preconditioner), plus 2.456 s for every 1,000 of 1.2
+times the expected tetrahedra, the search: the largest search time per 1,000 tetrahedra of the nine whole runs below,
+timed apart from their prestress (the 40 × 20 mm section at 2 mm, 262.8 s on 107,011 tetrahedra; not measured above
+115,461). The search took 0.86 to 2.46 s per 1,000 tetrahedra, more on thick parts and larger meshes, about in proportion
+to the factor's counted entries (0.23 to 0.45 s per million). The volume's share of the count (0.48 to 0.86) does not
+tell the thick section (0.86) from the slender column (0.83), so the line has no thick term. The prestress follows the
+structural line, which a slender part can pass: the column at 1.25 mm took 657 s against its 532 s in one run, and its
+whole run another time 674.5 s, prestress and search together, against the 874.1 s this estimate gives; both are under
+the run's 900 s limit. The count takes 10.6 bytes per counted entry over what the run holds
+before the prestress: the smallest of nine whole runs of 28,137 to 537,585 unknowns (cubes of 20 mm at 2 and 1.5 mm,
+columns 20 × 10 mm at 2.5, 1.5 and 1.25 mm, 200 and 300 mm long, a 40 × 20 mm and a 10 × 5 mm section, a 40 × 2 mm
+plate; 10.69, the 40 × 20 mm section at 2 mm, 957,907,953 entries, peak 10,166 MB), rounded down, so that no part that
+fits is refused. Their peaks, 534 to 10,166 MB, are at or above the count's figure; the 20 mm cube at 2 mm (534 MB) and
+at 1.5 mm (1,156 MB) run under limits of 560 and 1,200 MB, and the column at 1.25 mm (9,553 MB) under the default
+limit, where the count after the prestress with section 6's 13.4 bytes refused all three.
 
 The estimate route answers a `buckling` study with the keys it answers a `modes` study with, under its own model
 (`buckling_p2` beside `modes_p2` in `cad_limits`): the memory that refuses, the advice and the time, with the same
