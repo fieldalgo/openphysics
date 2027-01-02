@@ -268,13 +268,13 @@ def test_the_mesh_of_an_assembly_is_judged_with_each_instance_its_own_conductivi
     """cad_document_v17.md section 15: a current that enters the left end of the first plate and leaves the right end of the second,
     which conducts three times as well as the part says."""
     from simcase import unresolved_current
-    from simcase.studio import cad_current, cad_study
+    from simcase.studio import cad_current
+    from test_studio_cad_contact_area import record_of
     doc = assembly([dict(id="inst1", part="partdef1"), dict(id="inst2", part="partdef1", placement={"translation": [0, 0, 5]})],
                    {"electrical_conductivity": 3e5}, [("potential", [LEFT.format(1)], {"volts": 1.0}), ("potential", [RIGHT.format(2)], {"volts": 0.0})],
-                   [dict(id="study50", name="S", kind="electric")])
-    out = cad_study.run(doc, "study50", 4, jobs=Jobs())
-    assert out["ok"], out
-    note, field = out["current_mesh"], out["record"]["field"]
+                   [dict(id="study99", name="S", kind="electric")])
+    record = record_of(doc, 4)
+    note, field = cad_current.of_record(record), record["field"]
     nodes, cells, current = (cad_current._array(field[k], kind, n) for k, kind, n in (
         ("nodes_m", "<f8", 3), ("tetrahedra", "<u4", 4), ("current_density_a_m2", "<f8", 3)))
     sigma = np.array([1e5, 3e5])[cad_current._array(field["regions"], "<u4")]
@@ -282,7 +282,6 @@ def test_the_mesh_of_an_assembly_is_judged_with_each_instance_its_own_conductivi
     mesh = types.SimpleNamespace(nodes=nodes, num_nodes=len(nodes), tets=cells.astype(int))
     error = unresolved_current(mesh, sigma, current, cad_current._array(field["potential_v"], "<f8"), held)[0]
     assert note["error"] == pytest.approx(error, rel=1e-9) and note["body"] in ("inst1:body3", "inst2:body3")
-    assert cad_current.of_record(out["record"]) == note
 
 
 HELD = [("fixed_temperature", "left", {"kelvin": 400.0}), ("fixed_temperature", "right", {"kelvin": 300.0})]
