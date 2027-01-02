@@ -22,7 +22,7 @@ def said(document):
 
 
 def number(message):
-    return float(re.search(r"(?:about|roughly) ([\d.e+-]+\d)", message)[1])
+    return float(re.search(r"(?:about|roughly) (\d(?:[\d.e+-]*\d)?)", message)[1])
 
 
 def plate(support="clamped", cells=(16, 16), **entry):
@@ -70,8 +70,22 @@ def test_a_corner_of_a_clamped_and_a_free_side_is_told_as_one():
     assert "At the corner of left and" in found.message and "mechanics.elasticity3d" in found.message
 
 
+def test_the_last_cell_of_a_side_is_a_corner():
+    """A skew ply, [-60]s, on three simple supports and a clamped side: in the corner of two sides whose deflection is held the twisting
+    moment grows too, and no number there is one to design on."""
+    document = laminate(supports={"left": "simply_supported", "right": "clamped", "bottom": "simply_supported", "top": "simply_supported"},
+                        membrane_supports={"left": "fixed"}, failure={"criterion": "maximum_stress"})
+    del document["physics"]["plate"]["temperature_change"]
+    plies = document["materials"]["skin"]["laminate"]["plies"]
+    document["materials"]["skin"]["laminate"]["plies"] = [{**plies[0], "thickness": "0.5 mm", "rotation": "-60 deg"}]
+    result, (found,) = said(document)
+    assert "At the corner of" in found.message and "or worse than that" in found.message and "Design on" not in found.message
+    document["mesh"]["subdivision_count"] = [96, 96]
+    assert said(document)[0].failure.factor.min() < number(found.message)
+
+
 def test_a_side_that_governs_names_the_corner_that_may_pass_it():
-    (found,) = said(laminate("shell_laminate_cylinder", held=dict.fromkeys(SIDES[:3], ["clamped"])))[1]
+    (found,) = said(laminate("shell_laminate_cylinder", held=dict.fromkeys(SIDES[1:], ["clamped"])))[1]
     assert "At the side" in found.message and "At the corner of" in found.message and "top the stress can grow" in found.message
 
 

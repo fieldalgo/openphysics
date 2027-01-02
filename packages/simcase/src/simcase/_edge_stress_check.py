@@ -167,7 +167,8 @@ class _Grid:
 
 
 def _at_sides(grid, found):
-    """(the largest value at a side, its place, False)."""
+    """(the largest value at a side, its place, None). In the last cell of a side it is the corner's: "beyond" in the place of None, since a
+    parabola does not reach what a corner may hold."""
     near, through, place = 0.0, 0.0, None
     for side in grid.sides:
         kept = ~grid.rows(side, grid.loaded)[:, :3].any(axis=1)
@@ -178,11 +179,15 @@ def _at_sides(grid, found):
             near, place = float(one.max()), (side, int(one.argmax()))
         through = max(through, float(two.max()))
     if place is None:
-        return 0.0, None, False
+        return 0.0, None, None
     side, n = place
     i, j = {"left": (0, n), "right": (grid.nx - 1, n), "bottom": (n, 0), "top": (n, grid.ny - 1)}[side]
     a, b, c, d = grid.corners(i, j)
-    return 0.5 * (near + through), (f"at the side {side}", {"left": (a, d), "right": (b, c), "bottom": (a, b), "top": (d, c)}[side]), False
+    across, along = {0: "left", grid.nx - 1: "right"}.get(i), {0: "bottom", grid.ny - 1: "top"}.get(j)
+    if across in grid.sides and along in grid.sides:
+        vertex = {("left", "bottom"): a, ("right", "bottom"): b, ("right", "top"): c, ("left", "top"): d}[across, along]
+        return 0.5 * (near + through), (f"at the corner of {across} and {along}", (vertex, vertex)), "beyond"
+    return 0.5 * (near + through), (f"at the side {side}", {"left": (a, d), "right": (b, c), "bottom": (a, b), "top": (d, c)}[side]), None
 
 
 def _open_corners(p):
@@ -197,8 +202,8 @@ def _open_corners(p):
 
 
 def _at_corners(grid, found, opened):
-    """(the largest value that the growth towards a corner gives, its place, True), and the same of the ``opened`` corners alone."""
-    best = rival = 0.0, None, True
+    """(the largest value that the growth towards a corner gives, its place, "halved"), and the same of the ``opened`` corners alone."""
+    best = rival = 0.0, None, "halved"
     if opened is None:
         return best, rival
     each = found.each[grid.order].max(axis=2)
@@ -214,7 +219,7 @@ def _at_corners(grid, found, opened):
             load = max(load, OPEN_LEAST * max(here, there)) if free else load
             if load > best[0] or free and load > rival[0]:
                 vertex = grid.corners(i, j)[{(0, 0): 0, (1, 0): 1, (1, 1): 2, (0, 1): 3}[int(i > 0), int(j > 0)]]
-                term = load, (f"at the corner of {across} and {along}", (vertex, vertex)), True
+                term = load, (f"at the corner of {across} and {along}", (vertex, vertex)), "halved"
                 best, rival = max(best, term, key=lambda item: item[0]), max(rival, term if free else rival, key=lambda item: item[0])
     return best, rival
 
@@ -234,11 +239,12 @@ def _words(mesh, margin, most, load, place, grows, rival):
         what, change = "the largest von Mises stress", f"{100.0 * (load / most - 1.0):.0f} % higher"
         use = "Use the higher number"
     text = f"{what}, {now}, is read at the middle of the triangles. "
-    if not grows:
+    if grows is None:
         text += (f"{where[0].upper()}{where[1:]} it is about {then}, {change} (estimated from this solve). {use}, or refine the mesh: the "
                  "difference falls in step with the size of the cells")
         return text + (f". {rival[0][0].upper()}{rival[0][1:]} the stress can grow with every finer mesh and become worse than that"
                        if rival else "")
-    return text + (f"{where[0].upper()}{where[1:]} it can get worse on finer meshes: roughly {then}, {change}, when the cells are halved "
-                   "twice (estimated from this solve), and at many such corners there is no limit to it. Do not take a strength from that "
-                   "corner: give it its real shape as a body, with mechanics.elasticity3d, or read the stress at a stated distance from it")
+    how = "when the cells are halved twice" if grows == "halved" else "or worse than that"
+    return text + (f"{where[0].upper()}{where[1:]} it can get worse on finer meshes: roughly {then}, {change}, {how} (estimated from this "
+                   "solve), and at many such corners there is no limit to it. Do not take a strength from that corner: give it its real "
+                   "shape as a body, with mechanics.elasticity3d, or read the stress at a stated distance from it")
