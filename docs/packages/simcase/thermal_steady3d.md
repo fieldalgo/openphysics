@@ -894,6 +894,8 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
   the layer's faces and were within 0.17 %, while the temperature inside the layer was 25 % of the span low, and with it
   the displacement 23 % and the layer's von Mises stress 42 % low. `W-SOURCE-RESOLUTION` said so: its sentence gave a
   bend of 20.1 % of the span.
+- **Three chips on a plate with no warning were off inside the plate** by 12 to 23 % of the span (as `mechanics.thermoelastic3d`, 2027-01-02,
+  after the judging): their temperatures, judged right at each region's highest and lowest, were off only inside the elements.
 - In 150 random documents (2027-01-01), before the [mesh check](#mesh-check), 1 of 57 layered stacks was more than 5 % off with no
   warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate, 5 were 9 to 22 % low with no warning. In each, the chip conducts
   20 to 4,900 times better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. Above

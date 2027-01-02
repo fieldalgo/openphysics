@@ -105,3 +105,18 @@ def test_a_refusal_is_still_a_refusal(monkeypatch):
     monkeypatch.setattr(heat_resolution3d, "regions_beyond", refused)
     with pytest.raises(DocumentError, match="planted refusal"):
         _run(CHIP)
+
+
+def test_the_held_faces_failing_costs_nothing_of_a_thermoelastic_answer(monkeypatch):
+    from test_thermoelastic3d_heat_checks import _thermoelastic
+    answer = _run(_thermoelastic(CHIP))
+    original = thermal3d.prescribed_faces
+
+    def in_the_check(*args, **kwargs):                       # mechanics3d's check reads them inside the guard
+        if sys._getframe(1).f_code.co_name == "<lambda>":
+            raise MemoryError("planted")
+        return original(*args, **kwargs)
+    monkeypatch.setattr(thermal3d, "prescribed_faces", in_the_check)
+    result = _run(_thermoelastic(CHIP))
+    _failed(result, "The element size")
+    _same(result, answer, ("temperature", "displacement", "stress", "von_mises_stress"))
