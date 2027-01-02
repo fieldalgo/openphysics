@@ -141,9 +141,11 @@ test('(8) a plain name that is also a region, a selection or a tag stays, before
  assert.deepEqual(once.physics,chip.physics);assert.deepEqual(twice.physics,chip.physics);
  assert.equal(c(twice).features[0].name,'chip_stack');
  assert.equal(JSON.stringify(twice),JSON.stringify(re(chip,'chip_stack')));      // A -> v -> new is A -> new
- // a new name that is a region or a tag: the plain "via" stays (it would name that), the names under it follow
- for(const to of ['SiO2','z1']){const out=rename(busy(),'via',to).doc.physics.heat;
+ // a new name that is a region: the plain "via" stays (it would name that), the names under it follow
+ for(const to of ['SiO2']){const out=rename(busy(),'via',to).doc.physics.heat;
   assert.equal(out.heat_source_density.via,'1e9 W/m^3',to);assert.equal(out.prescribed_temperature[`${to}.z1`],'310 K',to);}
+ // a face tag is refused as a feature's name (studio_model3d_reserved_names.cjs): the engine would refuse the model
+ assert.equal(rename(busy(),'via','z1').problem,'z1 is the name of a face of the domain; a feature takes another name.');
 });
 
 test('(9) boundary tags follow the feature; the words of a physics entry stay whatever the feature is called',()=>{
