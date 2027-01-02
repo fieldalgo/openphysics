@@ -16,6 +16,7 @@ ELASTIC = {"Si": ("130 GPa", 0.28, "2330 kg/m^3"), "Si (top)": ("130 GPa", 0.28,
 
 def _card(entry, density):
     data = json.loads(CARD.read_text(encoding="utf-8"))
+    data["mesh"].pop("controls", None)  # the records are of card 1 at 40 um, without its via mesh control
     for name, (e, nu, rho) in ELASTIC.items():
         data["materials"][name].update({"youngs_modulus": e, "poisson_ratio": nu})
         if density:
