@@ -7,17 +7,18 @@
  "durations": {
   "seconds": {
    "tests/simcase/test_cad_contact_corpus.py": 5.6,
-   "tests/simcase/test_cad_contact_runner.py": 703.7
+   "tests/simcase/test_cad_contact_runner.py": 818.4
   }
  },
  "slow_tests": {
   "other_tests_seconds": {
-   "tests/simcase/test_cad_contact_runner.py": 164.7
+   "tests/simcase/test_cad_contact_runner.py": 190.1
   },
   "tests": {
    "tests/simcase/test_cad_contact_runner.py::test_case[CT12]": 94.6,
    "tests/simcase/test_cad_contact_runner.py::test_case[CT13]": 59.8,
    "tests/simcase/test_cad_contact_runner.py::test_case[CT20]": 70.7,
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT25]": 89.3,
    "tests/simcase/test_cad_contact_runner.py::test_case[CT4]": 209.7,
    "tests/simcase/test_cad_contact_runner.py::test_case[CT6]": 104.2
   }
