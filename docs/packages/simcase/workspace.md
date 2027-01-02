@@ -766,7 +766,10 @@ separated (where a ring of bonded pairs joins them, set enough of them that none
 named.
 
 A structural run with a pair in contact is refused in words that say what to do. A pair inside one group is refused
-before meshing, with the bonded pairs of its group and what to do, as the form says before the run. Bodies that their supports and the
+before meshing, with the bonded pairs of its group and what to do, as the form says before the run. In a study
+that leaves out a body both of the pair's bodies are bonded to, their meshes stay joined where they meet it, and the
+run is refused after meshing: set the bond between one of the two and that body to contact or separated (adding the
+body under *Bodies solved* is not enough while both stay bonded to it, since the pair would then be inside one group). Bodies that their supports and the
 contacts together leave free to move (a block resting on a plate slides and turns on it) are named with the motions
 left free; add a support along them. A load that pulls a body off what holds it cannot be balanced by a contact,
 which only pushes: change the load or add a support that takes it. The way the load pulls it is named when it is plain:
