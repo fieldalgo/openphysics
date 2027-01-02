@@ -1320,10 +1320,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SEPARATED-COARSE of the CAD studies (a separated pair the mesh does not part on more than 10 % of its area):
     # 478 and 338 until then.
     # W-EDGE-STRESS of static plates and shells (a stress or reserve factor read beside a side): 479 and 339 until then.
-    assert len(codes) == 480
+    # W-AVALANCHE-SHARP-CORNER and I-AVALANCHE-SHARP-CORNER of semiconductor.steady2d (an ionising junction corner of
+    # the rect doping, after the solve): 480, 340 and 74 until then.
+    assert len(codes) == 482
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 340
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 74
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 341
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 75
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
