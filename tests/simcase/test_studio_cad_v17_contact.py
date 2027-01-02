@@ -1172,3 +1172,15 @@ def test_a_contact_joined_through_other_listed_bodies_is_refused_with_the_pairs_
     assert sorted(params["bodies"]) == ["body3", "body6"]
     assert params["joined"] == [["body6", "body9"]] and params["left_out"] == ["body12"], params
     assert "Add body12 to the study's bodies" in out["refused"], out["refused"]
+
+
+def test_a_contact_solve_and_its_record_share_one_rule_on_curved_elements():
+    """Section 11.5: the record's stresses and works of a contact run on curved elements are integrated with the
+    engine's rule (27 points, degree 5); other studies keep the curved elements' own eight points."""
+    import numpy as np
+    from galerkin.matched_contact3d import ContactCurvedBulk
+    from simcase.studio import cad_structure_p2
+    points, weights = cad_structure_p2.CONTACT_CURVED_RULE
+    np.testing.assert_allclose(points, ContactCurvedBulk.bary, rtol=0, atol=1e-15)
+    np.testing.assert_allclose(weights, ContactCurvedBulk.weights, rtol=0, atol=1e-15)
+    assert len(cad_structure_p2._CURVED_WEIGHTS) == 8
