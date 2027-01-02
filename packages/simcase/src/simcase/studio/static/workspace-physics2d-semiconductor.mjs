@@ -30,7 +30,8 @@ export const STRINGS=Object.freeze({
   voltage:'Voltage (one value, or the sweep: a comma-separated list in V)',work_function:'Gate work function from midgap',work_function_note:'The gate work function minus the semiconductor\'s intrinsic level (over q); 0 V is a midgap gate. The flat band is at V_g = this + ψ_bulk; from a textbook φ_ms (flat band at V_g = φ_ms), write φ_ms − ψ_bulk.',
   materials:'Materials',element_size:'Element size',insulator:'insulator',same_as:'= {value}',
   read_only:'the type and boundary are edited in the document',points:'{n} bias point(s)',
-  mechanism_needs:'{mechanism} reads {keys} of every semiconductor material, and {material} gives no {missing}. Add {missing} to materials.{material} in the document first (this page edits only the values a material already gives).'}),
+  mechanism_needs:'{mechanism} reads {keys} of every semiconductor material, and {material} gives no {missing}. Add {missing} to materials.{material} in the document first (this page edits only the values a material already gives).',
+  mechanism_off:'Recombination without {mechanisms}: removed from the document, as no mechanism reads them: {removed}. To have them back, tick the mechanism and type them in the document again.'}),
  ko:Object.freeze({title:'반도체(드리프트–확산)',kind:'반도체(드리프트–확산)',temperature:'온도',
   recombination:'재결합',srh:'SRH(쇼클리–리드–홀)',auger:'오제',none:'없음',method:'방법',newton:'뉴턴',gummel:'거멜',
   bias_step:'바이어스 걸음',doping:'도핑',donors:'도너 농도',acceptors:'억셉터 농도',unit:'단위',
@@ -39,11 +40,12 @@ export const STRINGS=Object.freeze({
   voltage:'전압(한 값, 또는 훑기: 쉼표로 나눈 V 목록)',work_function:'미드갭 기준 게이트 일함수',work_function_note:'게이트 일함수에서 반도체의 진성 준위를 뺀 값(q로 나눔); 0 V는 미드갭 게이트입니다. 평탄 대역은 V_g = 이 값 + ψ_bulk에 있습니다. 교과서의 φ_ms(평탄 대역이 V_g = φ_ms)에서는 φ_ms − ψ_bulk를 쓰십시오.',
   materials:'재료',element_size:'요소 크기',insulator:'절연체',same_as:'= {value}',
   read_only:'종류와 경계는 문서에서 고칩니다',points:'바이어스 점 {n}개',
-  mechanism_needs:'{mechanism}은(는) 모든 반도체 재료의 {keys}을(를) 읽는데, {material}에는 {missing}이(가) 없습니다. 먼저 문서의 materials.{material}에 {missing}을(를) 넣으세요(이 화면은 재료가 이미 주는 값만 고칩니다).'}),
+  mechanism_needs:'{mechanism}은(는) 모든 반도체 재료의 {keys}을(를) 읽는데, {material}에는 {missing}이(가) 없습니다. 먼저 문서의 materials.{material}에 {missing}을(를) 넣으세요(이 화면은 재료가 이미 주는 값만 고칩니다).',
+  mechanism_off:'{mechanisms} 없는 재결합: 읽는 메커니즘이 없어 문서에서 지웠습니다: {removed}. 되돌리려면 메커니즘을 켜고 문서에 다시 적으세요.'}),
 });
 export const W=STRINGS.en;
 // the refusals and notices with a name in them: the language switch is taught their Korean on this page
-const TAUGHT=['mechanism_needs'];
+const TAUGHT=['mechanism_needs','mechanism_off'];
 const pick=(keys,o)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
 addWords(pick(TAUGHT,STRINGS.en),pick(TAUGHT,STRINGS.ko),'physics2d');
 const fail=message=>{throw new Error(message);};
@@ -107,8 +109,9 @@ export function semiconductorMaterials(doc){
 }
 /** The mechanisms on every semiconductor region (the list form); a per-region object is kept as written. A mechanism
  * whose values a semiconductor material does not give is refused, naming the material and the keys (the material
- * form edits only the values a material gives). */
-export function setRecombination(doc,list){
+ * form edits only the values a material gives). A mechanism taken off takes the values only it reads from every
+ * semiconductor material (the reader refuses values it would not read): {doc, removed: [{material, key, value}]}. */
+export function recombinationEdit(doc,list){
  if(!Array.isArray(list)||list.some(m=>!MECHANISMS.includes(m)))fail(`The recombination mechanisms are ${MECHANISMS.join(' and ')}.`);
  const out=copy(doc),{e}=entryOf(out);
  if(isObject(e.recombination))fail('The recombination is given per region; it is edited in the document.');
@@ -118,7 +121,20 @@ export function setRecombination(doc,list){
   const missing=MECHANISM_KEYS[mech].filter(k=>!(k in m));
   if(missing.length)fail(words('mechanism_needs',{mechanism:W[mech],keys:MECHANISM_KEYS[mech].join(' and '),material:name,missing:missing.join(' and ')}));
  }
- e.recombination=next;return out;
+ const removed=[],was=Array.isArray(e.recombination)?e.recombination:[];
+ for(const mech of was.filter(m=>MECHANISM_KEYS[m]&&!next.includes(m)))for(const name of semiconductorMaterials(out)){
+  const m=out.materials?.[name];if(!isObject(m))continue;
+  for(const key of MECHANISM_KEYS[mech])if(key in m){removed.push({material:name,key,value:m[key]});delete m[key];}
+ }
+ e.recombination=next;return {doc:out,removed};
+}
+export const setRecombination=(doc,list)=>recombinationEdit(doc,list).doc;
+/** The notice of the values a mechanism taken off removed, each with its value (the 2D page has no Undo); '' for none. */
+export function removedNotice(doc,removed){
+ if(!removed.length)return '';
+ const off=MECHANISMS.filter(m=>(Array.isArray(entryOf(doc).e.recombination)?entryOf(doc).e.recombination:[]).includes(m)).filter(m=>removed.some(r=>MECHANISM_KEYS[m].includes(r.key)));
+ return words('mechanism_off',{mechanisms:off.map(m=>W[m]).join(' and '),
+  removed:removed.map(r=>`materials.${r.material}.${r.key} ${typeof r.value==='string'?r.value:JSON.stringify(r.value)}`).join(', ')});
 }
 export function setMethod(doc,method,step){
  if(!METHODS.includes(method))fail(`The method is ${METHODS.join(' or ')}.`);
@@ -257,7 +273,8 @@ export function settingsOf(doc,selection,h){
 export function bindSettingsOf(host,edit){
  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,new FormData(f));});
  on('[data-sc-temperature]',(f,d)=>edit(x=>setTemperature(x,d.get('temperature'))));
- on('[data-sc-recombination]',(f,d)=>edit(x=>setRecombination(x,MECHANISMS.filter(m=>d.get(m)))));
+ // a mechanism taken off removes the values only it reads; the page says which, with their values (announced once the edit is made)
+ on('[data-sc-recombination]',(f,d)=>{let said='';edit(x=>{const r=recombinationEdit(x,MECHANISMS.filter(m=>d.get(m)));said=removedNotice(x,r.removed);return r.doc;},()=>said);});
  on('[data-sc-method]',(f,d)=>edit(x=>setMethod(x,d.get('method'),d.get('bias_step'))));
  on('[data-sc-doping]',(f,d)=>edit(x=>setDoping(x,f.dataset.scDoping,{donors:d.get('donors'),acceptors:d.get('acceptors')})));
  on('[data-sc-profile]',(f,d)=>edit(x=>setProfile(x,{peak:d.get('peak'),junction:d.get('junction'),transition:d.get('transition'),axis:d.get('axis'),donors:d.get('donors')})));

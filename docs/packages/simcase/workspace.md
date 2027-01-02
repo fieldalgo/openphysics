@@ -3438,7 +3438,9 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
   - the temperature, the recombination (SRH and Auger as check boxes; a per-region form is kept as written), and the
     method with its bias step. A mechanism is ticked only when every semiconductor material gives the values it reads
     (SRH the two lifetimes, Auger the two Auger coefficients); otherwise the page names the material and the missing
-    keys, which are added in the document (the material form edits only the values a material gives);
+    keys, which are added in the document (the material form edits only the values a material gives). A mechanism
+    unticked takes from each semiconductor material the values only it reads (the reader refuses values it would
+    not read), and the status line lists each removed value with its value, since the page has no Undo;
   - each semiconductor region's donor and acceptor concentrations, each its own number and unit in any of the
     reader's spellings (1/cm^3, 1/m^3, cm^-3, m^-3). A value is written to the document as typed and never
     converted; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. The
