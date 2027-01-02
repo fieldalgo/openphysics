@@ -56,7 +56,8 @@ The [MCP server](mcp_server.md) offers the same as the tool `simcase_optimize`.
   convection or a radiation at a face (`physics.heat1.convection.right.heat_transfer_coefficient`). A value without a unit, such as an
   `emissivity`, is not taken: the bounds are quantity texts. A dimension of a flat geometry block
   (`geometry.domain.xmax`) and a material value (`materials.<name>.<property>`) are refused by
-  name. Give the dimension a version 1 parameter, or write the value in the physics entry.
+  name. Give the dimension a version 1 parameter, or write the value in the physics entry. Two variables that name one value of the
+  model are refused before any run, however the path is written.
 - **Bounds and `start`** are quantity texts in one unit, of the leaf's quantity (`"1 mm"`,
   `"0.05 m"`). Both bounds are required and finite. `start` defaults to the document's own
   value and must lie within the bounds. Each design point is written in the bounds' unit, as

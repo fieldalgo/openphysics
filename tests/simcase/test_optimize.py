@@ -234,6 +234,14 @@ REFUSED = {
                                 "names nothing"),
     "objective of no variable": ({**length_spec({"upper": "350 K"}), "objective": {"variable": "W"}}, "is not one of"),
     "duplicate variable": ({**length_spec({"upper": "350 K"}), "variables": [L_VAR, L_VAR]}, "repeats"),
+    "one geometry parameter as two variables": (
+        {**length_spec({"upper": "350 K"}), "variables": [L_VAR, {**L_VAR, "name": "M"}]},
+        "variables[1].path: variable 'M' and variable 'L' name the same value of the model"),
+    "one physics value as two variables, written in two ways": (
+        {**length_spec({"upper": "350 K"}), "variables": [L_VAR, *(
+            {"name": n, "path": p, "lower": "290 K", "upper": "310 K"} for n, p in (
+                ("a", "physics.heat1.prescribed_temperature.left"), ("b", 'physics.heat1["prescribed_temperature"].left')))]},
+        "variables[2].path: variable 'b' and variable 'a' name the same value of the model"),
     "unknown spec key": ({**length_spec({"upper": "350 K"}), "seed": 1}, "unknown keys ['seed']"),
     "zero budget": (length_spec({"upper": "350 K"}, max_evaluations=0), "max_evaluations"),
 }
