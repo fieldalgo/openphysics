@@ -68,6 +68,111 @@ def _coupled_temperature(doc):
     return doc._resolution is not None and 'temperature' in doc._resolution.coupled_inputs
 
 
+def left_out_materials(doc):
+    """The fluids whose regions a coupled entry leaves out: its temperature comes from a conjugate heat entry, and the structure is the
+    solid part of that entry's mesh. Empty for every other document."""
+    return doc._resolution.left_out_materials if doc._resolution is not None else frozenset()
+
+
+#: the reserved name of the edges between solid and fluid (``conjugate_heat2d.INTERFACE``)
+INTERFACE = 'interface'
+
+
+def _solid_sides(h, left):
+    """``{curve: cell}`` of the exterior curves that border a solid region, one whose material is not in ``left``."""
+    rc, out = h.complex(), {}
+    for i in rc.exterior_curves():
+        for cell in (rc.curves[i].left, rc.curves[i].right):
+            if not rc.is_exterior(cell) and rc.cells[cell].material not in left:
+                out[i] = cell
+    return out
+
+
+def _curves_of(rc, name):
+    """The curves that a boundary name (a side, a tag or a selection) holds."""
+    kind, chosen = rc.selections.get(name, (None, ()))
+    return set(chosen) if kind == 'boundary' else {i for i in rc.exterior_curves() if rc.curves[i].tag == name}
+
+
+def _check_surrounded(h, left, path):
+    """Refuse a solid without an outer side before any mesh: no support can hold it. Cells joined along a curve are one solid;
+    one that meets another solid at a point is left to the solver, which refuses the point by its place."""
+    rc = h.complex()
+    solid = {c.index for c in rc.cells if not c.void and c.material not in left}
+    group = {i: i for i in solid}
+
+    def root(i):
+        while group[i] != i:
+            i = group[i]
+        return i
+    for k in rc.curves:
+        if k.left in solid and k.right in solid:
+            group[root(k.left)] = root(k.right)
+    outer, points = {root(c) for c in _solid_sides(h, left).values()}, {}
+    for k in rc.curves:
+        for c in {k.left, k.right} & solid:
+            points.setdefault(root(c), set()).update((k.a, k.b))
+    for body in sorted({root(i) for i in solid} - outer):
+        if not any(points[body] & points[other] for other in points if other != body):
+            names = sorted({rc.cells[i].region for i in solid if root(i) == body})
+            one = names[0] if len(names) == 1 else f'the body of {", ".join(names[:-1])} and {names[-1]}'
+            where = f'{path}.prescribed_displacement'
+            _refuse(f'{where}: {one} has no outer side: the fluid surrounds it. A support needs an outer side, so no support can hold '
+                    'it and this document cannot be solved. Extend it to a side of the component, or join it to a solid that '
+                    'reaches one', where)
+
+
+def _check_solid_part(doc, h, left, name, p, path):
+    """The checks and the notes of an entry that leaves the fluids out."""
+    from physmat.units import Diagnostic
+
+    def note(code, where, text):
+        if not any(d.code == code and d.path == where for d in doc.diagnostics):
+            doc.diagnostics.append(Diagnostic(code, where, text))
+    rc = h.complex()
+    if all(c.void or c.material in left for c in rc.cells):
+        _refuse(f'{path}: every region is a fluid (its material gives dynamic_viscosity), so there is no solid to strain; '
+                'give a region a material without dynamic_viscosity', path)
+    _check_surrounded(h, left, path)
+    solid = set(_solid_sides(h, left))
+    for key in LOAD_KEYS:
+        for tag in p.get(key, {}):
+            if not _curves_of(rc, tag) & solid:
+                where = f'{path}.{key}.{tag}'
+                _refuse(f'{where}: {tag!r} has sides of the fluid only; the structure is the solid regions, so a support or a load goes '
+                        'on an outer side of a solid', where, 'E-SELECTION-UNKNOWN')
+    for m in sorted(left & {c.material for c in rc.cells if not c.void}):
+        for key in ('youngs_modulus', 'poisson_ratio'):
+            if key in doc.si['materials'][m]:
+                note('I-UNUSED-PROPERTY', f'materials.{m}.{key}', f'{m} is a fluid and {name} solves the solid regions only; {key} is '
+                     'checked and not used')
+    held = set().union(*(_curves_of(rc, tag) for key in LOAD_KEYS for tag in p.get(key, {})))
+    for side in SIDES:
+        own = {i for i in solid if rc.curves[i].tag == side}
+        if own - held:
+            what = f'side {side!r}' if not own & held else f'a part of side {side!r}'
+            note('I-DEFAULT-BOUNDARY', f'{path}.traction.{side}', f'{what} has no condition: it is traction free (traction '
+                 '["0 Pa", "0 Pa"])')
+    note('I-DEFAULT-BOUNDARY', f'{path}.traction.{INTERFACE}', 'the sides of the solids that touch the fluid are traction free: the '
+         "coupling carries the temperature, not the fluid's pressure or friction")
+
+
+def solid_part(state):
+    """``state`` (``thermal_regions.CoupledRegion``) cut to its solid regions, whose nodes, triangles and regions are compared exactly with
+    those of the other end of its coupling."""
+    from dataclasses import replace
+    from galerkin.conjugate_heat import region_submesh
+    whole, left = state.mesh, left_out_materials(state.view)
+    solids = [r for r in whole.region_names if state.region_materials[r] not in left]
+    chosen = np.isin(np.asarray(whole.regions), [whole.region_names.index(r) for r in solids])
+    tri = state.triangulation
+    cut = replace(state, mesh=region_submesh(whole, solids, INTERFACE),
+                  region_materials={r: state.region_materials[r] for r in solids},
+                  triangulation=replace(tri, triangles=np.asarray(tri.triangles)[chosen], regions=np.asarray(tri.regions)[chosen]))
+    cut.solid_regions = tuple(cut.mesh.region_names)
+    return cut
+
+
 def validate_region_mechanics(doc):
     """mechanics.elasticity2d and mechanics.thermoelastic2d on regions, format 0.3."""
     name, p, path, kind = entry_03(doc)
@@ -86,12 +191,15 @@ def validate_region_mechanics(doc):
     mesh_controls_03(doc, h)
     required = MATERIAL_KEYS[kind]
     coupled = thermal and _coupled_temperature(doc)
+    left = left_out_materials(doc)
     if coupled:
         required = tuple(key for key in required if key != 'thermal_conductivity')
         for key in ('prescribed_temperature', 'inward_heat_flux', 'convection', 'heat_source_density'):
             if key in doc.data['physics'][name]:
-                _refuse(f'{path}.{key}: give heat inputs on the coupled thermal.steady2d entry', f'{path}.{key}')
-    region_materials_table_03(doc, h, required, kind, 'thermal, electrical and mechanical properties')
+                _refuse(f'{path}.{key}: give heat inputs on the coupled '
+                        f'{"thermal.conjugate2d" if left else "thermal.steady2d"} entry', f'{path}.{key}')
+    region_materials_table_03(doc, h, required, f'{kind} for every solid' if left else kind,
+                              'thermal, electrical and mechanical properties', left)
     materials = doc.si.get('materials') or {}
     for mname, spec in materials.items():
         if 'youngs_modulus' in spec and not spec['youngs_modulus'] > 0:
@@ -103,6 +211,9 @@ def validate_region_mechanics(doc):
     sides = exterior_sides(h)[1]
     allowed = set(SIDES) | tags | outside
     for key in LOAD_KEYS:
+        if left and INTERFACE in p.get(key, {}):
+            _refuse(f'{path}.{key}.{INTERFACE}: {INTERFACE!r} is the name of the edges between solid and fluid; a support or a load '
+                    'needs an outer side', f'{path}.{key}.{INTERFACE}')
         _boundary_names(p.get(key, {}), allowed, inside, f'{path}.{key}')
     displacement = p['prescribed_displacement']
     displacement_components_03(p, path)
@@ -121,7 +232,10 @@ def validate_region_mechanics(doc):
         if tag in traction:
             _refuse(f'{path}.gauge_pressure.{tag}: {tag!r} also has a traction; give that boundary one entry',
                     f'{path}.gauge_pressure.{tag}')
-    default_traction_free_03(doc, name, p, sides, h)
+    if left:
+        _check_solid_part(doc, h, left, name, p, path)
+    else:
+        default_traction_free_03(doc, name, p, sides, h)
     if thermal and not coupled:
         region_source_03(p, names, path)
         sides_03(p, name, sides, (tags, outside, inside))
@@ -144,6 +258,8 @@ def region_mechanics_summary(doc):
                                                   f'; body_force_density {_authored(doc, where + ".body_force_density")}'))
     if coupled:
         out.append(f'  coupled temperature; stress_free_temperature {p["stress_free_temperature"]} K')
+        if left_out_materials(doc):
+            out.append('  solid regions only: the fluid is left out and its pressure does not load the solid')
     elif thermal:
         out.append(heat_text_03(doc, where, p))
     out += [f'  result: {RESULT_FORMATS[kind]}; layout: {FIELD_LAYOUTS[kind]}',
@@ -333,7 +449,9 @@ def run_region_mechanics(doc, verbose=True, *, mesh_limits=None, prepared=None, 
                           extra={**regions_block_03(doc, mesh, region_materials, p, kind),
                                  **({} if check is None else {'mesh_check': check.summary()})},
                           minimum_angle=math.radians(float(tri.min_angle())))
-    covered = covered_shapes(h, mesh)
+    left = left_out_materials(doc)
+    fluid = {r['name'] for r in h.regions() if r['material'] in left}
+    covered = [name for name in covered_shapes(h, mesh) if name not in fluid]
     printed = [doc.summary(), f'mesh: {mesh.num_nodes} nodes, {mesh.num_triangles} triangles, regions '
                               f'{mesh.region_names}',
                *([f'shapes fully covered by later shapes (no triangles): {covered}'] if covered else []),

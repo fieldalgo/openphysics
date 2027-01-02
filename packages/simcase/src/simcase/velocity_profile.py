@@ -206,6 +206,7 @@ class Velocity:
 
     def __init__(self, shape, mean):
         self.shape, self.mean, self.key = shape, mean, (shape.key, mean)
+        self.reads = self.key                                           # what its values depend on (``_solve_store``)
 
     def __eq__(self, other):
         return isinstance(other, Velocity) and self.key == other.key

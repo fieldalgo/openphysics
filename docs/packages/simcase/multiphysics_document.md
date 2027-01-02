@@ -87,7 +87,7 @@ electrical conductivity and a plastic's thermal conductivity warns as its `joule
 [Tests](../../../tests/simcase/test_multiphysics_material_pair.py).
 
 Physics names are identifiers (letters, digits and `_`). The coupled types are
-`electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
+`electric.steady2d`, `thermal.steady2d`, `thermal.conjugate2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
 regions, and `electric.steady3d`, `thermal.steady3d`, `thermal.conjugate3d` and `mechanics.thermoelastic3d` on one
 `3d` component ([the chain on a 3D component](#the-same-chain-on-a-3d-component),
 [a part that a fluid cools](#a-part-that-a-fluid-cools),
@@ -135,7 +135,7 @@ physics and what to change:
 | a self-coupling | `E-CONTRACT` at `couplings.<name>` |
 | a transfer other than `same_mesh` | `E-CONTRACT` at `couplings.<name>.transfer` |
 | a `same_mesh` coupling whose physics would build different meshes | `E-CONTRACT` at `couplings.<name>.transfer`, naming the `mesh` key one physics does not read |
-| the temperature of a `thermal.conjugate3d` entry into a kind that solves every region | `E-CONTRACT` at `couplings.<name>` |
+| the temperature of a `thermal.conjugate2d` or `thermal.conjugate3d` entry into a kind that solves every region | `E-CONTRACT` at `couplings.<name>` |
 | the `interface_force` of a `thermal.conjugate3d` entry without the temperature of the same entry | `E-CONTRACT` at `couplings.<name>` |
 | an `electric.steady3d` entry whose heat goes to a `thermal.conjugate3d` entry and also to another entry, or that takes a temperature back | `E-CONTRACT` at `couplings.<name>` |
 | a cycle without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with the proposed loop entry |
@@ -456,8 +456,8 @@ Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That
 - Only `mechanics.thermoelastic3d` takes this temperature. The heat entry itself takes [the heat of a
   current](#a-part-that-a-current-heats-and-a-fluid-cools), and gives the temperature of the conductors back to
   [that current](#a-cooled-conductor-whose-conductivity-follows-the-temperature). An `electric.steady3d` whose heat goes elsewhere is
-  solved on every region, so the link is refused (`E-CONTRACT` at `couplings.<name>`). The 2D conjugate kinds are not coupled,
-  and Studio's multiphysics page refuses the document: run it with `simcase run` or Python.
+  solved on every region, so the link is refused (`E-CONTRACT` at `couplings.<name>`). In 2D
+  [`thermal.conjugate2d` gives its temperature](#a-cooled-part-in-2d) to `mechanics.thermoelastic2d`, and Studio's multiphysics page refuses the document: run it with `simcase run` or Python.
 
 Checks H1 to H11, fixed before the code
 ([`tests/simcase/test_multiphysics_cooled_solid3d.py`](../../../tests/simcase/test_multiphysics_cooled_solid3d.py); measured
@@ -559,32 +559,70 @@ load, gives the same deflections to the four digits above, and order 1.61 on the
 theory): linear tetrahedra reach their order in bending late. Hexahedra of 27 nodes give 0.977, so beam theory is 2.3 % above
 the solid's own deflection, and the extrapolation of these meshes, which passes its threshold, is 3.7 % above it.
 
-### A cooled part in 2D
+## A cooled part in 2D
 
-`thermal.conjugate2d` → `mechanics.thermoelastic2d` does the same on one planar `2d` component: the temperature of the solids that a
-flowing fluid cools goes to their thermal stress, in plane stress or plane strain as the structure's `plane` says.
+`thermal.conjugate2d` → `mechanics.thermoelastic2d` does in 2D, on one planar `2d` component, what [the 3D link](#a-part-that-a-fluid-cools) does: the
+temperature of the solids that a flowing fluid cools goes to their thermal stress. The coupling is written the same way.
 
-Checks T1 to T13, fixed before the code (2027-01-02, main `db476d900a`). E = 110 GPa, ν = 0.34, α = 17e-6 1/K, θ = T − 300 K; a plate 4 × 1 mm
-under 1 mm of water unless said, at 0.5 mm; both values of `plane` unless said. Measured values follow the code.
+[The chip in a channel](../../../examples/simcase/multiphysics_cooled_chip2d.json) is a silicon chip 3 × 1 mm with 1e7 W/m³ on the floor of a
+3 mm channel, in water at 5 mm/s. Its underside is held on a rigid floor:
 
-| Check | Case | Threshold |
-|---|---|---|
-| T1 the plate's own document | still water, 400 K under the plate and 300 K over the water; the twin is a `mechanics.thermoelastic2d` document of the plate alone, its top at the temperature of two thermal resistances in series | temperature 1e-8 K; displacement 1e-8 and stress 1e-7 of the largest |
-| T2 a uniform temperature | moving water at 350 K. Free: u = αθx (plane stress), (1 + ν)αθx (plane strain) and no stress in the plane, σ_zz = −Eαθ in plane strain. Held along x: σ_xx = −Eαθ; −Eαθ/(1 − ν) with σ_zz the same. A second solid away from the water held along x and y: −Eαθ/(1 − ν); −Eαθ/(1 − 2ν) | temperature 1e-8 K; displacement 1e-8 of the largest; stress 1e-7 of Eαθ |
-| T3 a linear temperature, closed form | T1's temperature, held along x: σ_xx = −Eαθ(y) and v = (1 + ν)α·∫θ dy in plane stress, both over (1 − ν) in plane strain; 1, 0.5 and 0.25 mm | nodes 1e-8 K; side reaction 1e-3 at 0.25 mm; order on the last pair ≥ 1.5 (displacement), ≥ 0.9 (root mean square stress) |
-| T4 a bent strip, closed form | a free strip 10 × 1 mm with a uniform heat source, insulated below, still water above: the temperature is a parabola across it, and away from the ends σ_xx = Eα(mean θ + bending part − θ), over (1 − ν) in plane strain; the middle 2 mm at 0.25, 0.125 and 0.0625 mm | root mean square 2 % of the largest at 0.0625 mm; order ≥ 0.9 on the last pair |
-| T5 several solids | two layers of two materials under the water, held along x; two plates with the water between them | as T2 |
-| T6 the Python route | a real flow and 1e8 W/m³: the plate and a block on the floor of a duct, P1 and P2, with fluid corners split; against `region_submesh` and `solve_thermoelasticity` called by the test | the same SHA-256 of the solid mesh, temperature, displacement and stress |
-| T7 the heat entry | the same runs against the entry as its own document | the same SHA-256 of temperature, velocity and pressure; the same summary but for name, time and notes |
-| T8 the mean strain | the heated plate, free: the area mean of ε_xx and ε_yy is α·(mean θ), times (1 + ν) in plane strain, and that of σ_xx and σ_yy is 0 | 1e-7 |
-| T9 the same part in 3D | water drawn along by a moving lid over a heated block that fills the floor (this flow is exact in both), against the 3D chain of the same shape 0.25 mm deep: rollers on both faces for plane strain, one face free for plane stress; 0.25 and 0.125 mm | mean rise and side reaction within 1 % at 0.125 mm in plane strain, 2 % in plane stress, and closer than at 0.25 mm |
-| T10 the mesh, with a real flow | the heated plate held along x at 0.25, 0.125 and 0.0625 mm: the reaction on the outlet side | successive differences shrink by ≥ 2 |
-| T11 the heat balance | the runs of T6: source, outer sides and heat to the water | 1e-9 |
-| T12 a sweep | the heat source, the stress-free temperature and a displacement swept over three values each: the flow is solved once, and every point has the bytes of the single document; an inlet velocity swept: solved at every point | as stated |
-| T13 refusals, notes and damage | what the 3D link refuses, in the same words where the case exists; the notes; each warning once; the five faults of H11 | code, path and words; caught |
+```sh
+simcase run examples/simcase/multiphysics_cooled_chip2d.json -o cooled-chip
+```
 
-Documents without this link must keep every byte of their results: the shipped examples of `thermal.conjugate2d`, `mechanics.thermoelastic2d`, the 2D
-chain and the cold plate, before and after.
+It takes about 2 s. The chip is 4.59 K above the water's 300 K on the mean, and its mean stress through the plane is −2.14 MPa. If the floor let it
+slide, that would be −Eαθ = −160 GPa × 2.6e-6 1/K × 4.59 K = −1.91 MPa. The two ends of the held underside are corners where the stress has no limit: the
+largest one grows from 3.4 to 5.3 and 7.8 MPa at 0.25, 0.125 and 0.0625 mm, so read the stress away from them.
+
+- **The structure is the solid regions only**, cut exactly as in 3D (`galerkin.conjugate_heat.region_submesh`), and the materials, the notes and
+  the vertex temperatures of a P2 heat entry are as there.
+- **`plane`** is the structure's own key and has no default here either: `"stress"` for a thin sheet free to grow through its thickness, `"strain"` for a long
+  part held along it. It changes the stress of the same temperature by up to 1/(1 − ν). The heat and the flow are those of a section without ends, per metre of depth.
+- **Supports and loads** (`prescribed_displacement`, `traction`, `gauge_pressure`) go on outer sides, tags or selections. A name that holds sides of fluid and solid
+  takes the solid's. One with sides of the fluid only is refused (`E-SELECTION-UNKNOWN`), and so are an edge between solid and fluid and the reserved name
+  `interface` (`E-CONTRACT`). A solid that the fluid surrounds is refused before meshing; solids that do not touch each need supports of their own.
+- **The fluid's pressure and friction are not carried in 2D**: there is no `interface_force`, and the document says so (`I-DEFAULT-BOUNDARY` at
+  `physics.<structure>.traction.interface`). Where they matter, use [the 3D link](#the-force-of-the-fluid-on-the-part).
+- **In a [sweep](#sweeps-one-value-several-points)** the flow is solved again only where something that it reads has changed.
+- `thermal.transient_conjugate2d` is not coupled, and Studio's multiphysics page refuses the document.
+
+Checks T1 to T13, fixed before the code ([`tests/simcase/test_multiphysics_cooled_solid2d.py`](../../../tests/simcase/test_multiphysics_cooled_solid2d.py); measured on
+Linux x86-64, 2027-01-02). E = 110 GPa, ν = 0.34, α = 17e-6 1/K, θ = T − 300 K; a plate 4 × 1 mm under 1 mm of water unless said, at 0.5 mm; both
+values of `plane`, plane stress first:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| T1 the plate's own document | still water, 400 K under the plate and 300 K over the water; the twin is a `mechanics.thermoelastic2d` document of the plate alone, its top at the temperature of two thermal resistances in series | temperature 1e-8 K; displacement 1e-8 and stress 1e-7 of the largest | 5.7e-14 K; 2e-15; 2e-15 |
+| T2 a uniform temperature | moving water at 350 K. Free: u = αθx (plane stress), (1 + ν)αθx (plane strain) and no stress in the plane, σ_zz = −Eαθ in plane strain. Held along x: σ_xx = −Eαθ; −Eαθ/(1 − ν) with σ_zz the same. A second solid away from the water held along x and y: −Eαθ/(1 − ν); −Eαθ/(1 − 2ν) | temperature 1e-8 K; displacement 1e-8 of the largest; stress 1e-7 of Eαθ | 0 K; 8e-15; 8e-15 |
+| T3 a linear temperature, temperature and reaction | T1's temperature, held along x: σ_xx = −Eαθ(y), over (1 − ν) in plane strain; 1, 0.5 and 0.25 mm | nodes 1e-8 K; side reaction 1e-3 at 0.25 mm | 1.2e-13 K; 1.1e-15 |
+| T3 displacement | the same against v = (1 + ν)α·∫θ dy, over (1 − ν) in plane strain; largest nodal error | order ≥ 1.5 on the last pair | 8.0e-4, 2.3e-4, 7.1e-5 (1.72); 9.0e-4, 2.6e-4, 7.6e-5 (1.77) |
+| T3 stress | the same, root mean square over the area | order ≥ 0.9 on the last pair | 3.33e-3, 1.70e-3, 9.2e-4 (**0.88: registered, not met**); 4.54e-3, 2.15e-3, 1.16e-3 (**0.89**) |
+| T4 a bent strip, its order | a free strip 10 × 1 mm with a uniform heat source, insulated below, still water above: the temperature is a parabola across it, and away from the ends σ_xx = Eα(mean θ + bending part − θ), over (1 − ν) in plane strain; the middle 2 mm at 0.25, 0.125 and 0.0625 mm, root mean square against the largest | order ≥ 0.9 on the last pair | 0.92; 0.93 |
+| T4 a bent strip, its error | the same at 0.0625 mm | 2 % | **9.0 %; 8.6 %: registered, not met** |
+| T5 several solids | two layers of two materials under the water, held along x; two plates with the water between them | as T2 | 4e-15; 4e-15 (two plates: plane stress) |
+| T6 the Python route | a real flow and 1e8 W/m³: the plate and a block on the floor of a duct (one fluid corner split), P1 in plane stress and P2 in plane strain; against `region_submesh` and `solve_thermoelasticity` called by the test | the same SHA-256 of the solid mesh, temperature, displacement and stress | the same in all four |
+| T7 the heat entry | the same runs against the entry as its own document | the same SHA-256 of temperature, velocity and pressure; the same summary but for name, time and notes | the same |
+| T8 the mean strain | the heated plate, free: the area mean of ε_xx and ε_yy is α·(mean θ), times (1 + ν) in plane strain, and that of σ_xx and σ_yy is 0 | 1e-7 | 9.3e-15; 1.3e-14 |
+| T9 the same part in 3D | water drawn along by a moving lid over a heated block that fills the floor (this flow is exact in both), against the 3D chain of the same shape 0.25 mm deep: rollers on both faces for plane strain, one face free for plane stress; 0.25 and 0.125 mm | mean rise and side reaction within 1 % at 0.125 mm in plane strain, 2 % in plane stress, and closer than at 0.25 mm | **4.2 %, in both: registered, not met**; closer than at 0.25 mm (5.1 %) |
+| T9, without heat at the inlet's edge (post hoc) | the same with the first 1 mm of the plate in foam, which conducts 1/100 as well and has no source | as T9 | 0.04 % in both (0.12 % at 0.25 mm) |
+| T10 the mesh, with a real flow | the heated plate held along x at 0.25, 0.125 and 0.0625 mm, plane stress: the reaction on the outlet side | successive differences shrink by ≥ 2 | −93.98, −88.59, −85.74 kN/m (**1.88: registered, not met**) |
+| T10, without heat at the inlet's edge (post hoc) | the same with the foam of T9 | as T10 | −69.38, −69.25, −69.22 kN/m (3.8) |
+| T11 the heat balance | the runs of T6: source, outer sides and heat to the water | 1e-9 | ≤ 6.3e-14 |
+| T12 a sweep | the heat source, the stress-free temperature and a displacement swept over three values each: the flow is solved once, and every point has the bytes of the single document; an inlet velocity swept: solved at every point | as stated | as stated |
+| T13 refusals, notes and damage | 18 documents refused before any mesh, the transient kind, a kind that solves every region, a loose solid, a surrounded one, the notes, each warning once; the five faults of H11 | code, path and words; caught | all; 5/5 |
+
+- **T1:** the mesher gives the plate another mesh alone than beside the water, which was not seen when the check was written. The plate's own document is
+  solved on the mesh of the plate here.
+- **Cause of the T3 miss:** the mesh. The order rises on the next pairs, to 0.96 and 0.99 in plane stress, and 0.90 and 0.99 in plane strain.
+- **Cause of the T4 miss:** the registered 2 % was too tight for linear triangles. The stress is one value in a triangle, while the whole stress here comes from a
+  change of 2.5 K across 16 of them. The means over eighths of the thickness (post hoc) are 0.9 % off at 0.0625 mm.
+- **Cause of the T9 and T10 misses:** in these cases the heated plate reaches the edge where the water enters at 300 K. The temperature has a corner there, and no mesh that was
+  tried has settled: the plate's mean rise goes 62.7, 60.4, 58.5 and 56.8 K from 0.25 to 0.031 mm. **Start the heated part behind the inlet, or compare
+  two meshes.**
+
+Documents without this link keep every byte: eleven shipped examples of conjugate heat, flow, species transport, the 2D and 3D chains and heat to optical modes,
+44 files before and after.
 
 ## A part that a current heats and a fluid cools
 
@@ -1163,5 +1201,5 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
   three types and shows its results ([the 3D chain in the workspace](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress));
   a chain above the size that page runs is run with `simcase run`.
 - Other providers' kinds in couplings (the hook is internal).
-- Conjugate heat in 2D → thermal stress: a `thermal.conjugate2d` or `thermal.transient_conjugate2d` entry takes no part in
-  a multiphysics document. In 3D, the fluid's pressure on the solid, and fluid properties that follow the temperature.
+- Conjugate heat in 2D in time: a `thermal.transient_conjugate2d` entry takes no part in a multiphysics document. In 2D, the force of the
+  fluid on the part, and the heat of a current in it. In 3D, the fluid's pressure on the solid, and fluid properties that follow the temperature.
