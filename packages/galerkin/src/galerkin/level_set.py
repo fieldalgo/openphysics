@@ -121,7 +121,7 @@ CONTACT_MERGE_WARNING = ("the contact points on the wall {tag!r} went from {befo
 #: the P2 zero curve within 2 h of a contact-angle wall sagging more than CONTACT_SAG_LIMIT h from its chords (once per
 #: wall, at the first such step):
 CONTACT_SAG_WARNING = ("the zero curve near the contact-angle wall {tag!r} sags {sag:.2g} h from its chords at "
-                       "t = {time:.6g} s (most runs that stayed whole kept below 0.02 h, a few reached 0.03 h): the "
+                       "t = {time:.6g} s (most runs that stayed whole kept below 0.02 h, a few reached 0.04 h): the "
                        "interface may be breaking up at the wall; look in contact_lines for more contact points than "
                        "drops")
 CONTACT_SAG_LIMIT = 0.1

@@ -417,8 +417,9 @@ behaviour above.
   - `p2_closest` adds, at each contact point, the ray that leaves the domain at θ_e.
   - It is not combined with the Marangoni options.
   - **Limit: no angle is guaranteed, not even within 60–110°.** The interface can break up at the wall, with more
-    contact points than drops. In the review, 30 runs with random start and target angles within 60–110° gave 23
-    whole, 6 broken and 1 unfinished. The broken ones mostly started far from the target: 150° → 60°, 90° and 110°;
+    contact points than drops. In the review, 30 runs with a random target within 60–110° and a random
+    start within 40–140° gave 23 whole, 6 broken and 1 unfinished. The broken runs, random or chosen, mostly started
+    far from the target: 150° → 60°, 90° and 110°;
     135° → 75°; 45° → 75°; 40° → 60°, 90° and 110°; 124° → 70°; 118° → 83°; 110° → 64°; and 60° → 110° with a slip
     length of 0.5.
   - **Limit: two drops merging on a wall are not confirmed.** Two 60° caps with bases 0.04 apart merge at step 21
@@ -426,9 +427,9 @@ behaviour above.
     falls, the run warns once with `CONTACT_MERGE_WARNING`: from there the result is not confirmed. It also fires when a
     broken interface joins again.
   - **Caps started at their own angle hold their shape only within 60–110°.** In the review (area 0.045π, μ 0.1,
-    σ 1, `navier_slip` 0.1) 30°, 60° and 110° caps held at n = 16, and 120° and 130° at n = 24. Caps of 120°, 130°
-    and 150° broke at n = 16 (steps 67, 9 and 39), 135° and 150° at n = 24 (steps 13 and 23), and a 130° cap of area
-    0.12π at n = 16 (step 19).
+    σ 1, `navier_slip` 0.1) 30°, 60° and 110° caps held on `crossed_mesh(32, 16, 2, 1)` (n = 32), and 120° and 130°
+    on `crossed_mesh(48, 24, 2, 1)` (n = 48). Caps of 120°, 130° and 150° broke at n = 32 (steps 67, 9 and 39), 135°
+    and 150° at n = 48 (steps 13 and 23), and a 130° cap of area 0.12π at n = 32 (step 19).
   - **Drops that must change angle** break more often. On `crossed_mesh(32, 16, 2, 1)` (n = 32) with the same fluids,
     90° → 45° breaks at step 19, 90° → 120° at step 11, and 120° → 135° at step 35.
     - Cause (post hoc, not fixed): the ray at θ_e breaks the 90° → 45° drop, which spreads whole without it. The
@@ -441,18 +442,22 @@ behaviour above.
   - **Warnings.**
     - An angle outside 60–110° warns at the start with `CONTACT_ANGLE_RANGE_WARNING`.
     - More contact points on a wall than twice the inside regions touching it warns once, at that step, with
-      `CONTACT_BREAK_WARNING`: do not use the results after it. A drop that comes down onto the wall adds a region and
-      two points, and merging lowers both, so neither warns. Contact points that no region accounts for at the start
+      `CONTACT_BREAK_WARNING`: do not use the results after it. When the inside is the drop, a drop that comes down
+      onto the wall adds a region and two points, and merging lowers both, so neither warns.
+      Contact points that no region accounts for at the start
       (bubbles of the outside phase on the wall) are the wall's baseline; a new bubble that reaches the wall later
-      can still warn.
+      can still warn. A break that leaves a separate piece on the wall adds a region too, so the warning can then come
+      later or not at all.
+      - In the review, 36 new random single drops (start and target 36–148°, slip 0.01–1, μ 0.01–1) gave 11 that broke,
+        all warned: 9 at the break step, 2 later (1 and 8 steps). The 25 whole ones were quiet.
       - Checked on new runs at n = 32, registered before them: it warned at the break step in all six that broke
         (90° → 45° at step 19, 90° → 120° at 11, 120° → 135° at 35, 90° → 128° at 9, caps at rest of 130° at 9 and
         150° at 39). It stayed quiet in all eight that did not break, two separate drops among them. Only four of
         those eight kept their area within 1e-3, against six registered: **the quiet side is registered, not met**
         (the others changed their area by 0.105–0.28% while keeping their shape within 1.2%).
     - A curve within 2h of the wall that sags more than 0.1 h from its chords warns with `CONTACT_SAG_WARNING`, once
-      per wall. In the review, 23 whole runs reached at most 0.019 h, and three others that stayed whole (50°, 60° and
-      65° → 110°, at smaller viscosities) 0.021–0.029 h. This warning comes late: at step 99 for 90° → 45° (broken at
+      per wall. In the review, 23 whole runs reached at most 0.019 h, and two others that stayed whole 0.039 h (50° →
+      90°, μ 0.1) and 0.043 h (60° → 110°, μ 0.01). This warning comes late: at step 99 for 90° → 45° (broken at
       19) and 104 for 120° → 135° (broken at 35), and not within the 20 steps of 90° → 120°. A limit of 0.02 h came
       before the breaks but leaves no margin over the whole runs.
     - Count the contact points in `contact_lines` against the number of drops.
