@@ -1906,7 +1906,7 @@ def build():
                      "expect": {"lateral_force_n": {"axis": 1, "tol": {"rel": M34["lateral_tol"]}},
                                 "if_mesh_not_whole": "not_compared"}}]
     cases.append({
-        "id": "CT34", "criteria": [2, 7], "status": "registered",
+        "id": "CT34", "criteria": [2, 7], "status": "wired",
         "title": "A pin seated with a rounded edge at order 2, curved, a coarse mesh: the side force of the true torus",
         "start": "fillet_pin_r3", "steps": steps34, "expect_text": M34["text"]})
 
@@ -1919,7 +1919,7 @@ def build():
                             "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}}
                 for order in (1, 2)]
     cases.append({
-        "id": "CT35", "criteria": [2, 4], "status": "registered",
+        "id": "CT35", "criteria": [2, 4], "status": "wired",
         "title": "A pin of radius 3 mm with a 0.04 mm fillet at h 2 mm: a fillet far under the mesh size still solves",
         "start": "small_fillet_pin", "steps": steps35, "expect_text": (
             "CT31's filleted pin made small: a pin of radius 3 mm in a blind hole 4 mm deep (body3: r 0 to 6 mm, y 0 "
@@ -1941,7 +1941,7 @@ def build():
                             "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}}
                 for order in (1, 2)]
     cases.append({
-        "id": "CT36", "criteria": [2, 4], "status": "registered",
+        "id": "CT36", "criteria": [2, 4], "status": "wired",
         "title": "A slender whole cone, radius 0.5 mm and 3 mm long, at h 1 mm: N = P / sin",
         "start": "slender_cone", "steps": steps36, "expect_text": (
             "CT31b's whole cone made slender: a cone of radius 0.5 mm and 3 mm long, tip down in a conical seat "
