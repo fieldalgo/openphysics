@@ -393,15 +393,19 @@ reference normal (away from the axis of a cylinder or a cone, from the centre of
 circle of a torus) and −1 otherwise (a hole, a groove). The normal is that reference normal times `outward`; its sign
 is never turned towards the triangle. Where the surface has no normal (on an axis, at a cone's apex), or its normal at
 a point does not face the point's triangle (a sliver turned over, which the engine refuses), the point takes its
-triangle's outward normal. A face's values are used where every contact PLC vertex of that face lies within 10⁻⁶ of
-the face's size of its surface (the vertices lie on the CAD surface, to rounding); otherwise, and for a face the worker
+triangle's outward normal. A face's values are used where every contact PLC vertex of that face lies within the curve
+tolerance in effect, or 10⁻⁶ of the face's size where that is larger, of its surface (the PLC holds its points to the
+curve tolerance: a spline face the kernel holds as a loosely fitted torus has its points, or at least its edges' points,
+on the spline, up to the fit's distance off the torus); otherwise, and for a face the worker
 gives no values, the face takes its triangles' outward normals, as a free-form face does, with
 `W-CONTACT-P1-CURVED` at order 1. The run is not refused for it. This catches another face's surface given to a face
 whatever the mesh's size. Why: one cylinder fitted to all the points of a pin in a blind hole (quarter model, h 2 mm)
 missed them by 9.2 mm and tilted the floor's normal by up to 86°; the run passed at order 1 with 22 GPa and a 0.028 mm
 overlap where about 20 MPa and none are right. Surfaces fitted to the points were dropped for the worker's values: a
 torus through two circles of points is not fixed by them, and a fit that tilted such a torus's normals by 35° passed
-every check with a side force 20 % high.
+every check with a side force 20 % high. Why the curve tolerance: on such a band (a torus 0.028 mm off its spline,
+minor radius 20 mm) the written torus's normals lay at most 1.3·10⁻³ rad from the spline's, its triangles' up to
+3.7·10⁻² rad, so the written values are kept while the points are as close as the PLC promises.
 
 ### 11.6 Holding the bodies
 
