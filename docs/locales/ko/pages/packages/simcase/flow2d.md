@@ -121,7 +121,11 @@ Head(1969, *J. Fluid Mech.* 38, 181–201)는 관에서 2000, 평판 채널에�
 - 평평한 면 하나씩인 입구 하나와 출구 하나가 아닌 흐름: 움직이는 뚜껑이나 벽, 여러 출구, 열린 변
 - 개구부의 일부에만 속도를 지정했을 때, 체적력이 있을 때
 
-최고 속도는 판단하지 않습니다. 시험한 숫자 가운데 그 오차를 가려낸 것이 없었습니다. 느린 흐름을 쓸 수 있는 `thermal.conjugate2d`, `thermal.conjugate3d`, `species.transport2d`와 추적 문서에는 이 검사가 없습니다.
+이런 까닭이 아니라 검사 자체의 오류로 실패해도 판단하지 않으며, `W-CHECK-FAILED`가 그렇다고 알립니다. 결과는 그대로입니다.
+
+최고 속도는 판단하지 않습니다. 시험한 숫자 가운데 그 오차를 가려낸 것이 없었습니다. [`species.transport2d`](species_transport2d.md)의
+`flow` 블록과 [`flow.particles3d`](tracing3d.md)의 `"stokes"` 유동도 같은 방식으로 판단합니다. 느린 흐름을 쓸 수 있는
+`thermal.conjugate2d`, `thermal.conjugate3d`에는 이 검사가 없습니다.
 
 ## 공유 모서리: `prescribed_velocity`의 순서가 정함
 
