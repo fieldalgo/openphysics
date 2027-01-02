@@ -1092,6 +1092,8 @@ solve would refuse, and each is solved on that mesh when its turn comes:
 - a history above its bound in a [transient study](#a-current-switched-on-and-off).
 
 Every point of a sweep does so for itself, and a sweep does not change the mesh, so what one point refuses for its mesh all do.
+No event is given while
+the meshes are made, so a stop that is asked for then, as in Studio, acts when they are ready.
 `simcase validate` makes no mesh and cannot tell of these. What only a solve shows still comes in its turn, such as a system above
 the factoring limit that the iteration does not solve.
 
