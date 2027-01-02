@@ -11,6 +11,7 @@ import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {enclosureBodies,bodyRows,runStatus} from './workspace-cad-materials.mjs';
 import {startCadRun,isStudyRecord,estimateCadRun,estimateCadSizes,sizeLine,meshCountText} from './workspace-cad-run.mjs';
 import {keepAmounts} from './workspace-cad-amounts.mjs';
+import {keepCurrentMesh} from './workspace-cad-current.mjs';
 import {studyText} from './workspace-cad-studies.mjs';
 import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-cad-contacts.mjs';
 import {bodySurface,fieldBodies,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
@@ -93,7 +94,7 @@ export function createCadHeatControls(){
    jobState=reuse===false?{...st,fresh:true}:st;
    if(st.status==='done'){
     // version 16 section 16: the run's amounts, kept beside its record (none: nothing to compare)
-    if(isStudyRecord(st.record,study)){keepAmounts(st.record,st.amounts??null);records.push(st.record);shown=records.length-1;ctx.onHistory();
+    if(isStudyRecord(st.record,study)){keepAmounts(st.record,st.amounts??null);keepCurrentMesh(st.record,st.current_mesh);records.push(st.record);shown=records.length-1;ctx.onHistory();
      // stage 8 (item 9): a finished structural run shows its first map (von Mises) in the Graphics view
      if(isStructuralRecord(st.record)&&structureMaps(st.record).length)claimCentre({kind:'structure',key:st.record.run??'run',map:structureMaps(st.record)[0].key});
      // version 17 section 7: a finished natural-frequencies run draws its first mode, still, in the Graphics view

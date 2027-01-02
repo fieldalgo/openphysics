@@ -200,7 +200,7 @@ def test_the_largest_share_of_the_solves_is_told(monkeypatch):
     look = cad_contact_area.Look(mesh, dict(electric=dict(sigma=sigma, potentials=dict(bc1=dict(faces=["a/x/1"]), bc2=dict(faces=["c/x/1"])))))
     shares = iter([0.01, 0.2, 0.05])
     monkeypatch.setattr(simcase, "ContactsWithoutArea", lambda part: SimpleNamespace(weight=lambda s, j, ends, skip: asked.append(
-        (part.tets.tolist(), part.regions.tolist(), s.tolist(), {k: v.tolist() for k, v in ends.items()}, skip.tolist())) or (next(shares), "c", "a", [1e-3, 0, 2e-3])))
+        (part.tets.tolist(), part.regions.tolist(), s.tolist(), {k: v.tolist() for k, v in ends.items()}, skip.tolist())) or (next(shares), "c", "a", [1e-3, 0, 2e-3], None)))
     assert look.note() is None
     for k, told in ((1.0, None), (2.0, 0.2), (2.0, 0.2), (3.0, 0.2)):                 # the same current again is not looked at
         look.see(sigma, SimpleNamespace(current_density=np.full((3, 3), k)))
