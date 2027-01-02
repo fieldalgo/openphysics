@@ -7,12 +7,12 @@
  "durations": {
   "seconds": {
    "tests/simcase/test_cad_contact_corpus.py": 5.6,
-   "tests/simcase/test_cad_contact_runner.py": 1107.7
+   "tests/simcase/test_cad_contact_runner.py": 1130.7
   }
  },
  "slow_tests": {
   "other_tests_seconds": {
-   "tests/simcase/test_cad_contact_runner.py": 309.0
+   "tests/simcase/test_cad_contact_runner.py": 332.0
   },
   "tests": {
    "tests/simcase/test_cad_contact_runner.py::test_case[CT12]": 94.6,
