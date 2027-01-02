@@ -10,16 +10,18 @@ All 12 cases of section 8 are wired and run ([acceptance](cad_modes_acceptance.m
 between bodies, is implemented: Studio, the CAD worker and the server read, check and solve it, and 18 of its 19 cases
 are wired ([contact acceptance](cad_contact_acceptance.md); CT10 compares other corpora's records and is run by a
 script). A later change that corrects this
-page updates it, its Korean page and the tests together.
+page updates it, its Korean page and the tests together. Section 17, linear buckling, is a contract whose decisions are taken; it is not yet
+built.
 
 **Why a new version.** The study kind `modes` is unknown to a version 16 reader (`CAD_SCHEMA`). A version 17 file is
 refused by version 16 readers with `CAD_VERSION_NEWER`. The interface state `contact` of section 11 is
-unknown to a version 16 reader too (`CAD_SCHEMA`).
+unknown to a version 16 reader too (`CAD_SCHEMA`). So are the study kind `buckling` and the material property `yield_strength` of section 17.
 
 ## 1. Document
 
-The document shape of version 16 with `version` 17. A study may be of the kind `modes` (section 2), and an
-interface may have the state `contact` (section 11). Nothing else changes.
+The document shape of version 16 with `version` 17. A study may be of the kind `modes` (section 2) or `buckling`
+(section 17), an interface may have the state `contact` (section 11), and a material may have `yield_strength`
+(section 17.6). Nothing else changes.
 Readers accept versions 1 to 17; a version 16 file is checked against the version 16 grammar first, and then
 only its version becomes 17. A run of an upgraded document gives the record of version 16 bit for bit apart from the
 embedded document's `version`.
@@ -291,6 +293,7 @@ The rule of each kind, with its reason (decided by a maintainer, 2027-01-01).
 | `electric` and `joule` | bonded: current passes as through a bonded pair | the same reason; the contact resistance is not counted |
 | `modes` | separated: each side needs its own support (section 3) | a contact without pressure opens in half a cycle of any vibration, so it has no linear modes. Holding it closed while letting it slide is the linear model of a contact pressed by a static load, which needs that load's solve first (prestress, section 10) |
 | `thermo_structural` | refused, `CAD_STRUCTURE` `reason` `contact_kind` | the engine's contact solve takes no thermal strain, and treating the pair as separated would let heated bodies pass through each other, which is what contact is meant to stop |
+| `buckling` (section 17) | refused, `CAD_STRUCTURE` `reason` `contact_kind`, as `thermo_structural` | the prestress would need the contact solve, and the buckling problem a rule for what holds across a pressing contact; neither is built |
 | `sweep` | as in the study it names | each point is a single run of that study, bit for bit |
 
 Where a pair is treated as bonded or separated, the run's record is that of the same document with the pair in that
@@ -585,7 +588,7 @@ only when the study solves a contact pair:
 | `CAD_STRUCTURE` `reason` `contact_lifts` | before the solve, no pressures that are not negative balance the load over the motions the supports leave free: no equilibrium (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` the motion along which the load does work, each group's motion `other` with its `centroid_mm`, with its sense and the ratios between groups kept (section 11.6) |
 | `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` a basis of the smallest space that holds the motions left free, in the kinds of `contact_free`; where `one_way` is true, `free` is instead the one-way motion alone, in the sense in which it is free, written as `contact_lifts` writes its certificate (each group's motion `other` with its `centroid_mm`), so that the record says which way the bodies can go |
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
-| `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
+| `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` or `buckling` study with a contact pair it solves (sections 11.4 and 17.5), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
 | `CAD_STRUCTURE` `reason` `contact_same_group` | before meshing, a pair in contact whose two bodies are also joined through bonded pairs (one group of bonded bodies, version 11 section 9), such as two blocks each bonded to one plate and in contact with each other; the engine solves a group as one body and cannot put it in contact with itself, and this version does not solve it; `params` `{"reason", "pair", "bodies", "bonded"}`: the contact tag, its slave and master, and the bonded pairs inside that group in the reply's order. A body the study leaves out (its `bodies`), and its bonded pairs, do not count. To do: set to `contact` or `separated` one of the bonded pairs that alone parts the two bodies, which the message names; where none does (they are joined more than one way, a ring), enough of those bonded pairs that they are no longer joined |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}`, and at order 2 also `"direct_mb"`, the factor's count rounded up, and, only where PyAMG is missing so that the iteration was not counted, `"iterative": "unavailable"` |
 | `CAD_STRUCTURE` `reason` `contact_time` | the contact solve stopped itself at the run's time left (section 11.10); `params` `{"reason", "duration_s", "sets", "unknowns"}`: the s it ran, the active sets it began and its unknowns |
@@ -982,3 +985,367 @@ the pair's face along two of its edges, wherever the mesh's diagonal there cuts 
   runs without contact, which had none, and there only when a warning is given; the runs that ran before are unchanged
   to the byte, since the warning comes only in runs that stopped. A modes or contact record appends it to its own.
 
+## 17. Linear buckling
+
+**Status: contract, not yet built.** The decisions of section 17.11 were taken by the user (2027-01-02). Until the
+readers and the server are built, a version 17 reader refuses the kind `buckling` with `CAD_SCHEMA` as it refuses any
+unknown kind. The measurements this section cites are those of `studies/cad_buckling.py` (plain parts meshed by the CAD
+worker and mesher, one process and one thread per solve), recorded in `studies/cad_buckling_results.jsonl`.
+
+### 17.1 What it adds
+
+A study of the load at which a part, loaded as a `structural` study loads it, stops being stable: the lowest **load
+factors** λ at which `(K + λ K_σ(σ₀)) φ = 0` has a solution, and their shapes φ. σ₀ is the stress of the study's loads
+solved as a `structural` study solves them (the prestress), K the stiffness of version 11 section 9 at element order 2,
+and K_σ the geometric stiffness of σ₀. It is linear buckling: no imperfection, no path after buckling, σ₀ from linear
+statics, and the loads keep their direction as the part moves.
+
+**One factor for every load.** A factor multiplies every load of the study together: every `pressure` and `force` and the
+weight of `acceleration_m_s2`. λ = 4 means the part buckles when every load is four times the value the document gives;
+λ = 0.5, when every load is half of it. No load stays while another grows (section 17.11, decision 5). The sentence for
+the page: "The factor multiplies every load of the study together, its weight included: the part buckles when all of
+them reach that many times their values."
+
+### 17.2 The study
+
+```json
+{"id": "study9", "name": "Buckling", "kind": "buckling", "count": 4, "element_order": 2}
+```
+
+| Key | Meaning |
+|---|---|
+| `count` | required, a whole number from 1 to 40: how many of the lowest positive factors are found |
+| `element_order` | optional, 1 or 2, as version 16 section 15.1; a run solves order 2 only (section 17.4) |
+| `bodies` | optional, as version 16 section 18.1 |
+| `acceleration_m_s2` | optional, as version 16 section 19.1: the weight is part of the prestress and grows with λ like every other load |
+| `mesh` | optional, as version 15 section 5 |
+
+The keys come in this order after `id`, `name` and `kind`. `element_shape`, `heat`, `coupling` and `reference_kelvin`
+are not keys of this kind: it has no curved elements (section 17.4) and no thermal strain (section 17.3).
+
+Refusals in the reader, with S the path `/studies/<i>`, the same code and path from Studio, the worker and Python:
+
+1. `CAD_SCHEMA` at `S/count`: absent, not a whole number, or out of order; `CAD_SCHEMA` at the kind on a document of
+   version 16 or earlier; `CAD_SCHEMA` at `S/element_shape`, `S/heat`, `S/coupling` or `S/reference_kelvin`: not a key
+   of this kind;
+2. `CAD_RANGE` at `S/count`: below 1 or above 40;
+3. for `element_order`, `bodies`, `acceleration_m_s2` and `mesh`, the refusals of their own sections.
+
+A number without a fraction counts as whole (`4.0` is 4). An edit that changes a study's kind to `buckling` gives `count`
+with it, or is refused as above. A change of kind between `structural`, `modes` and `buckling` keeps `element_order`,
+`bodies` and `mesh`; `acceleration_m_s2` is kept between `structural` and `buckling`; the keys a kind does not take are
+dropped. Studio writes a new `buckling` study with `count` 4 and `element_order` 2 (section 17.4). A sweep (version 12)
+may name a `buckling` study.
+
+### 17.3 The solve
+
+1. **The prestress.** The study's loads are solved exactly as a `structural` study at element order 2 solves them
+   (version 11 section 9, version 16 sections 15, 18 and 19): the same materials, supports, `pressure`, `force`,
+   `acceleration_m_s2`, bonded and separated pairs, at straight edges. Its refusals are that study's, in its order.
+2. **The buckling problem.** On the same mesh and supports, every held component held at zero, the lowest positive λ of
+   `(K + λ K_σ(σ₀)) φ = 0` are found by galerkin's buckling solve (`galerkin.buckling3d`), reached through simcase's
+   public API like the other solves. K_σ is integrated exactly for the quadratic prestress (the 14-point degree-5 rule on
+   ten-node tetrahedra). Only positive factors are found; the factors of the reversed loads are not (section 17.11,
+   decision 4).
+3. **Materials.** `young_modulus` and `poisson_ratio` as a `structural` study; `density` with an acceleration (version 16
+   section 19.2); `yield_strength` optional (section 17.6). A `young_modulus` table is refused as for `modes`
+   (`CAD_MATERIAL_RANGE`, `reason` `no_temperature`). `thermal_expansion` is not read: the prestress takes no thermal
+   strain, as a `structural` study's does not.
+4. **Rigid motion.** As a `structural` study: every group of bonded bodies is held (`CAD_STRUCTURE_ANCHOR`).
+5. **What is refused before the solve**, with a reason of its own (section 17.8): element order 1; a contact pair the
+   study solves; a `displacement` support with a value other than 0; no load.
+
+**Several materials.** Each body's stress is its own (bonded bodies share nodes, not stresses). Everything that reads
+the stress reads it per body: the largest von Mises stress of the prestress is taken over each body's tetrahedra, and
+the yield check of section 17.6 compares each body's stress with its own material's `yield_strength`, never the largest
+stress of the part with one material's yield.
+
+### 17.4 Element order and shape
+
+**Order 2 only.** A run of a `buckling` study at element order 1, the key absent included (no key is order 1, version
+16 section 15.1), is refused before meshing with `CAD_STRUCTURE` `reason` `buckling_order`, `params` `{"reason",
+"element_order"}`, and the words: "Buckling is solved with second-order elements only: first-order elements are far too
+stiff in bending, so their buckling loads are too high, by 4 % to more than four times on slender and thin parts. Set
+the element order to 2." A new study starts at order 2 (Studio writes `"element_order": 2`). Measured (section 17.9):
+
+| Part | Order 1 at the finest size measured | Order 2 at the coarsest |
+|---|---|---|
+| slender column, 10 × 10 × 200 mm, fixed-free | +3.7 % at 63,036 tetrahedra (+41 % at 1,947) | +0.25 % at 1,947 |
+| plate 40 × 100 × 2 mm with a 10 mm hole, fixed-free | 2.09 times the order 2 factor at 30,246 tetrahedra (4.4 times at 3,093) | +0.42 % at 3,093 |
+| angle 30 × 30 × 2 mm, 150 mm, fixed-free | 2.10 times at 64,851 tetrahedra (2.37 times at 3,927) | +1.17 % at 3,927 |
+| tube, outer radius 10 mm, wall 1 mm, 200 mm, fixed-free | +0.32 % at 84,234 tetrahedra | −0.80 % at 11,742 (straight edges, below) |
+
+(Errors against Euler's column with Timoshenko's shear correction for the column and the tube, and against the finest
+second-order mesh for the plate and the angle.) A thin part needs no rule of its own at order 2: the 2 mm plate at a size
+of 5 mm, 2.5 times its thickness, is within 0.42 % of its finest mesh.
+
+**Straight edges.** The engine's buckling does not take curved ten-node elements, so a curved face is the mesh's polygon,
+as for `modes` (section 3). Against the closed form of the round tube, the straight-sided tube is:
+
+| Size asked (mm) | Tetrahedra | Segments round the outer circle | Factor against the round tube's closed form | Polygon's section alone, I/A against the circle's |
+|---|---|---|---|---|
+| 10, 5 or 3 (the same mesh) | 11,742 | 23 | −0.80 % | −1.29 % |
+| 2 | 21,576 | | −0.56 % | |
+| 1.5 | 37,422 | 42 | −0.36 % | −0.43 % |
+| 1 | 84,234 | 63 | −0.21 % | −0.18 % |
+
+At the usual sizes (3 to 10 mm for this tube the mesher makes the same mesh, its size set by the wall and the curve) the
+factor is 0.8 % low, always below the round tube's. Most of it is the polygon's smaller section; the rest is the elements'
+own error, which the column shows to be +0.2 %. A `structural` study of the same part with `element_shape: "curved"` has
+the round section, so a user who compares a curved structural result with a buckling result compares two different
+sections. Studio says beside the result that the edges are straight.
+
+### 17.5 Pairs
+
+| What | In this kind | Why |
+|---|---|---|
+| bonded bodies | share their nodes, as in a `structural` study | |
+| separated bodies | transfer nothing, in the prestress and in the buckling problem; each side needs its own support | as in `structural` and `modes` |
+| a `contact` pair (section 11) | refused before any solve: `CAD_STRUCTURE` `reason` `contact_kind`, as `thermo_structural` (section 11.4); a study whose `bodies` leave out a body of every contact pair runs, as there | the prestress needs the contact solve, and the buckling problem a rule for what holds across a pressing contact; neither is built |
+
+Section 11.4's table says the same. The later option, not in this version:
+the prestress is the contact solve of section 11.5, and in the buckling problem the pressing vertices are tied along the
+normal only (frictionless, the tangents free) and the open ones free, linearized about the contact state. Treating the
+pair as separated, as `modes` does, would be wrong here: a part held against a surface only by contact would be free in
+the buckling problem, and a column standing on a block would lose its base.
+
+### 17.6 The stress at a factor and the yield strength
+
+**`yield_strength`** is an optional material property from version 17: a number in Pa, above 0 and at most 10¹⁰, after
+`thermal_expansion` in the writers' order. Readers read and writers write it in a version 17 document; in an earlier
+version it is an unknown key (`CAD_SCHEMA`). A temperature table is refused (`CAD_SCHEMA`: not a number), as for a
+property that takes none. Only a `buckling` study reads it; every other kind gives the same record with or without it.
+No kind lists unused material properties, so none lists it. Editing sets or clears it as it does the other elastic
+properties (version 11 section 7), and a sweep (version 12) does not sweep it.
+
+**The stress at a factor.** For each factor and each solved body, the largest von Mises stress of the prestress over the
+body's tetrahedra (`max_von_mises_pa` of version 16 section 15.5, the volume mean in each tetrahedron) times the factor:
+the stress the body would carry at that load. It is always recorded (section 17.7).
+
+**`W-BUCKLING-ABOVE-YIELD`.** Where a body's material has a `yield_strength` and the body's stress at the first factor
+is above it, the record's `values.warnings` carries `{"code": "W-BUCKLING-ABOVE-YIELD", "message", "params":
+{"bodies": [{"body", "material", "stress_pa", "yield_strength_pa"}, ...]}}`, every such body in the model's order, once.
+The message: "At the first buckling load, body <b> is stressed above its material's yield strength (<s> MPa against
+<y> MPa): it yields before it buckles, and the buckling factor is not its strength." Each body is compared with its own
+material, so a stiff steel body and a soft aluminium body bonded to it are each judged by their own yield. A body whose
+material has no `yield_strength` is not judged. Measured (section 17.9): the column buckles at about 103 MPa, below a
+steel's yield; the tube at about 550 MPa, above a structural steel's 235 to 355 MPa, where linear buckling overstates
+the load; the 20 mm cube at 23.6 GPa, which has no meaning.
+
+**`W-BUCKLING-BELOW-LOAD`.** Where the first factor is below 1, the part buckles under less than the loads given:
+`{"code": "W-BUCKLING-BELOW-LOAD", "message", "params": {"factor"}}`, with the message "The first buckling factor is
+<λ>: the part buckles at <λ> times the loads given, below the loads themselves." It is a warning, not a refusal; the
+answer is still the answer.
+
+### 17.7 The record
+
+`{"result": "cad-buckling-v1", "run", "document", "study", "settings", "mesh_key", "mesh", "versions", "values", "field",
+"surface"}`, as version 11 section 10 with these parts:
+
+- `values.factors`: one entry per factor, rising: `load_factor`; `relative_residual` (the engine's residual of the pair,
+  at most 10⁻⁶); `stress_at_factor_pa`, the largest over the solved bodies of each body's stress at that factor
+  (section 17.6);
+- `values.bodies`: per solved body, `volume_mm3`, `material`, `max_von_mises_pa` (of the prestress at the document's
+  loads), `stress_at_factor_1_pa` (that times the first factor) and `yield_strength_pa` (its material's, or `null`);
+- `values.prestress`: the `values` of the `structural` record of the same study (version 11 section 10, version 16
+  sections 15.5 and 19.5): reactions, loads, force balance, per-body values and work, to the solver's precision (10⁻⁹ of
+  each value's scale; the solve is the same, its path may differ);
+- `values.unused_conditions`: as version 16 section 18.5;
+- `values.warnings`: `W-BUCKLING-BELOW-LOAD`, `W-BUCKLING-ABOVE-YIELD` and those the structural record of the same study
+  gives, only when there are any, in that order;
+- `field.buckling_shapes`: `count` arrays of three numbers per node, each scaled so that its largest displacement
+  magnitude is 1, packed as `field.mode_shapes` of section 4 (64-bit floats); `surface.buckling_shapes` likewise (32-bit
+  floats). A shape has no size of its own;
+- `field` and `surface` also keep the prestress as the structural record keeps its solve: `displacement_m`,
+  `von_mises_pa`, `principal_stress_pa` and their surface values, at the document's loads.
+
+**A shape's sign, and equal factors.** As for `modes` (section 4): the largest component positive, the first in node
+order among equals. Where factors are equal (a square column's two directions, measured equal to 10⁻⁶), any mix of their
+shapes is as good; a comparison compares factors and, for shapes, the space the equal ones span.
+
+**Checks before a record is written.** Each `relative_residual` at most 10⁻⁶; the factors finite, positive and rising;
+`values.prestress` passes the checks of a structural record. A record that fails one is refused with `CAD_STRUCTURE`,
+`reason` `buckling`.
+
+**Summary (version 12 section 8).** `factor_1` to `factor_<count>`, then `stress_at_factor_1_pa` (the first entry's
+`stress_at_factor_pa`); before them `element_order`, where the study writes it. A sweep's table and chart follow each
+factor by its place in the list; two factors that cross exchange places, and the page says so.
+
+### 17.8 Refusals
+
+In the order they are checked, after the reader's:
+
+| Code | When |
+|---|---|
+| `CAD_STRUCTURE` `reason` `buckling_order` | element order 1 or absent (section 17.4), before meshing; `params` `{"reason", "element_order"}` |
+| `CAD_STRUCTURE` `reason` `contact_kind` | a contact pair the study solves (section 17.5), before any solve; `params` as section 11.9 |
+| `CAD_STRUCTURE` `reason` `buckling_displacement` | a `displacement` support of a solved body with a value other than 0, before meshing; `params` `{"reason", "conditions"}`, their IDs in the document's order. Words: "A buckling study multiplies every load by its factor, and a displacement held at a value other than 0 would be multiplied too. Hold it at 0, or use a force or a pressure." |
+| the refusals of a `structural` study at order 2 | its materials, supports, rigid motion, limits and memory (version 16) |
+| `CAD_STRUCTURE` `reason` `buckling_no_load` | no `pressure`, `force` or acceleration loads a solved body, before meshing; or the loads cancel (a prestress of zero), after the prestress |
+| `CAD_STRUCTURE` `reason` `buckling_memory` | section 17.10; `params` `{"reason", "unknowns", "factor_mb", "limit_mb"}` |
+| `CAD_STRUCTURE` `reason` `buckling_none` | no positive factor below the load at which the prestress reaches Young's modulus; `params` `{"reason", "limit"}`. Words: "The loads only pull the part, or press it too little to buckle it before its stress reaches Young's modulus: there is no buckling load. If the loads are meant to press the part, reverse them." |
+| `CAD_STRUCTURE` `reason` `buckling_count` | fewer positive factors than `count`, or `count` above the free components; `params` `{"reason", "count", "found"}` |
+| `CAD_STRUCTURE` `reason` `buckling` | the engine's refusal of a residual, with its words; a record that fails its checks (section 17.7) |
+
+A thermal strain has no way into this kind: `heat`, `coupling` and `reference_kelvin` are refused by the reader
+(section 17.2) and `thermal_expansion` is not read (section 17.3).
+
+### 17.9 Measurements
+
+Steel (E 200 GPa, ν 0.3), each part held on its base face and pressed by 1 MPa on its top face, so that a factor is the
+buckling pressure in MPa. First factor, time of the solve and peak memory of its process, one thread:
+
+| Part | Order | Size (mm) | Tetrahedra | Unknowns | First factor | Against the reference | Solve (s) | Peak (MB) |
+|---|---|---|---|---|---|---|---|---|
+| column | 1 | 5 | 1,947 | 2,148 | 144.69 | +40.96 % | 0.2 | 143 |
+| column | 1 | 2.5 | 10,506 | 9,099 | 114.96 | +12.00 % | 0.9 | 199 |
+| column | 1 | 1.25 | 63,036 | 45,177 | 106.44 | +3.69 % | 8.4 | 701 |
+| column | 2 | 5 | 1,947 | 12,072 | 102.90 | +0.25 % | 1.2 | 199 |
+| column | 2 | 2.5 | 10,506 | 56,517 | 102.86 | +0.21 % | 11.8 | 746 |
+| column | 2 | 1.25 | 63,036 | 304,563 | 102.84 | +0.19 % | 114 | 4,457 |
+| tube | 1 | 5 | 11,742 | 11,721 | 557.59 | +1.24 % | 1.3 | 235 |
+| tube | 1 | 2 | 21,576 | 21,576 | 553.93 | +0.58 % | 2.3 | 338 |
+| tube | 1 | 1 | 84,234 | 84,225 | 552.51 | +0.32 % | 12.6 | 916 |
+| tube | 2 | 5 | 11,742 | 70,389 | 546.37 | −0.80 % | 15.7 | 859 |
+| tube | 2 | 2 | 21,576 | 129,456 | 547.66 | −0.56 % | 29.5 | 1,419 |
+| tube | 2 | 1 | 84,234 | 505,368 | 549.60 | −0.21 % | 131.1 | 5,428 |
+| plate | 1 | 5 | 3,093 | 3,312 | 71.83 | 4.42 times | 0.2 | 153 |
+| plate | 1 | 2.5 | 6,626 | 6,924 | 57.97 | 3.57 times | 0.5 | 189 |
+| plate | 1 | 1.25 | 30,246 | 27,438 | 34.03 | 2.09 times | 2.8 | 375 |
+| plate | 2 | 5 | 3,093 | 19,224 | 16.31 | +0.42 % | 2.9 | 298 |
+| plate | 2 | 2.5 | 6,626 | 40,593 | 16.29 | +0.29 % | 5.6 | 526 |
+| plate | 2 | 1.25 | 30,246 | 169,452 | 16.26 | +0.08 % | 40.6 | 2,024 |
+| plate | 2 | 0.8 | 98,204 | 509,649 | 16.24 | +0.01 % | 161.1 | 6,689 |
+| plate | 2 | 0.7 | 152,651 | 765,693 | 16.24 | reference | 337.6 | 10,823 |
+| bracket | 1 | 5 | 3,927 | 3,978 | 804.29 | 2.37 times | 0.5 | 163 |
+| bracket | 1 | 2.5 | 14,103 | 14,403 | 745.33 | 2.20 times | 1.6 | 245 |
+| bracket | 1 | 1.25 | 64,851 | 58,440 | 713.50 | 2.10 times | 10.5 | 717 |
+| bracket | 2 | 5 | 3,927 | 23,541 | 343.05 | +1.17 % | 4.1 | 349 |
+| bracket | 2 | 2.5 | 14,103 | 85,464 | 342.10 | +0.89 % | 15.7 | 1,016 |
+| bracket | 2 | 1.25 | 64,851 | 363,120 | 339.08 | reference | 95.3 | 4,373 |
+| stocky | 1 | 5 | 502 | 414 | 27,196.29 | none | 0.1 | 130 |
+| stocky | 1 | 2.5 | 3,450 | 2,355 | 24,819.18 | none | 0.4 | 154 |
+| stocky | 2 | 5 | 502 | 2,622 | 23,769.04 | none | 0.5 | 149 |
+| stocky | 2 | 2.5 | 3,450 | 16,245 | 23,572.75 | none | 5.2 | 330 |
+
+The parts: a column 10 × 10 × 200 mm; a tube of outer radius 10 mm, wall 1 mm, 200 mm long; a plate 40 × 100 × 2 mm with a
+hole of 10 mm at its middle, pressed along its length; an angle 30 × 30 mm with walls 2 mm thick, 150 mm long (the
+bracket); a cube 20 mm on a side (the stocky part). References: Euler's fixed-free column with Timoshenko's shear
+correction for the column and the tube; the finest second-order mesh for the plate (0.7 mm, 765,693 unknowns) and the
+bracket (1.25 mm). The bracket's second-order factor still moved by 0.89 % between its last two sizes, so its reference is
+not converged to better than about 1 %; the bracket at 0.8 mm (about 1.4 million unknowns) was stopped before its solve,
+as it would not fit in this machine's 15 GB.
+
+What the numbers say:
+
+- **Order 2 converges** within 0.2 % of the beam references on the column from 1,947 tetrahedra on; its last 0.19 % above
+  the shear-corrected Euler load is the 3D clamped face (galerkin's buckling page, limits). The tube at order 2 converges
+  from below as its polygon approaches the circle (h²).
+- **Order 1 is unusable for slender and thin parts at CAD sizes**: the plate, 2 mm thick, with one or two elements
+  through its thickness, is 2 to 4.4 times too stiff at every size measured.
+- **Equal factors.** The square column's two directions come out equal to 2 × 10⁻⁵ at order 1 and to 10⁻⁶ at order 2
+  (102.84044 and 102.84058); the tube's to 10⁻⁵. The record must not rely on their order (section 17.7).
+- **A stocky part.** A cube 20 mm on a side, held on its base and pressed on its top, is not refused: its first factor is
+  23,573 at order 2 and 2.5 mm (27,196 at order 1 and 5 mm), so the study would say that it buckles at a pressure of
+  23.6 GPa, about a ninth of Young's modulus and 20 to 100 times a steel's yield stress. The engine refuses only factors above
+  the load at which the prestress reaches Young's modulus; below it, a factor far past yield is returned like any other.
+  Such a part does not buckle: it yields first. The record gives the stress at the factor, and with a `yield_strength`
+  warns (section 17.6).
+- **Tension, the reversed load.** The column pulled instead of pressed has no positive factor and is refused with the engine's words
+  ("no positive load factor up to 2e+05, the load at which the prestress reaches Young's modulus: …") at both orders. The
+  engine's words do not say that the load pulls; the run's words for `buckling_none` do (section 17.8). The refusal took 3.6 s
+  and 32 s at 12,072 and 56,517 unknowns, three times the pressed column's solve, since the search runs to its end before
+  it refuses. The factors of the reversed load (the negative ones) are not searched by the engine.
+
+### 17.10 Size, memory and time
+
+The engine factors the stiffness and searches the pencil with it; there is no iteration to fall back on, as for
+`modes` (section 6). It also solves the prestress first. At order 2, one thread:
+
+| Unknowns | Part | Solve (s) | Peak (MB) | MB per 1,000 unknowns |
+|---|---|---|---|---|
+| 304,563 | column | 114 | 4,457 | 14.6 |
+| 363,120 | angle | 95 | 4,373 | 12.0 |
+| 505,368 | tube | 131 | 5,428 | 10.7 |
+| 509,649 | plate | 161 | 6,689 | 13.1 |
+| 765,693 | plate | 338 | 10,823 | 14.1 |
+
+For comparison, `modes` measured 592,977 unknowns at 9.6 GB and 175 s (section 6), so a buckling solve costs about what a
+`modes` solve of the same mesh costs, with the prestress added. A refused part costs up to three times a solve (above).
+simcase's own buckling route caps order 2 at 76,000 unknowns; that is not the CAD bound.
+
+What refuses, and how it is counted, is section 6's machinery for `modes`, with buckling's own figures:
+
+- the limits of elements and unknowns of a `structural` study at order 2;
+- before meshing, the expected tetrahedra set a memory figure that refuses (`CAD_MESH_LIMIT` `reason` `memory`) and an
+  advice and a time that refuse nothing, as section 6 says, with buckling's own coefficients;
+- after meshing, the same line at the mesh's own tetrahedra (`CAD_RESULT_LIMIT` `reason` `memory`), then, before the
+  factorization, the count of the factor's entries (`simcase.modes_factor_counts`, the same factor) with buckling's own
+  bytes per counted entry, refused with `buckling_memory` above the run's memory limit. The watchdog of the run stays;
+- the record holds `count` shapes, so section 6's limit on a record's fields applies as it is.
+
+Buckling's coefficients are fitted on its own runs, as section 6's were on 40 engine runs and whole Studio runs, and are
+written here when the server is built. The figures of `modes` are not changed and not used for buckling.
+
+### 17.11 Decided
+
+By the user, 2027-01-02:
+
+1. **Order 2 only.** Order 1 is refused with words that say why (`buckling_order`); a new study starts at order 2.
+2. **A lowest factor under 1** is a warning (`W-BUCKLING-BELOW-LOAD`), not a refusal.
+3. **`yield_strength`**, an optional material property in Pa. Where it is given and a body's stress at the first factor
+   exceeds its own material's, `W-BUCKLING-ABOVE-YIELD`. The stress at the factor is always recorded.
+4. **A part the loads only pull** is refused (`buckling_none`) with words that say so and suggest reversing the loads.
+   No factors of the reversed loads.
+5. **One factor for every load**, the weight included, said on the page. A dead load that stays (the weight) while a live
+   load grows is not in this version.
+6. Also refused with a reason: a contact pair in the study, a `displacement` support with a value other than 0, a thermal
+   strain.
+
+By the coordinator: `count` required, 1 to 40; the size limit, the memory count and its refusal as for `modes`, with
+buckling's own figures and those of `modes` unchanged; document version 17.
+
+**Why one factor is safe or not.** Where the weight pushes the buckling mode the same way as the other loads, the
+single factor is on the safe side when it is above 1 and on the unsafe side when it is below 1: above 1 it grows the
+weight past its real value, below 1 it shrinks it. Checked on the column of section 17.9 at order 2 and 5 mm, its
+weight made 20,000 m/s² so that it matters (the weight alone buckles it at 10.4):
+
+| Top pressure (MPa) | Single factor | Live factor, weight held | Single against held |
+|---|---|---|---|
+| 20 | 3.487 | 4.676 | −25.4 % (safe) |
+| 50 | 1.732 | 1.870 | −7.4 % (safe) |
+| 80 | 1.151 | 1.169 | −1.5 % (safe) |
+| 150 | 0.646 | 0.623 | +3.6 % (unsafe) |
+| 300 | 0.333 | 0.312 | +6.7 % (unsafe) |
+
+Where the weight pulls against the mode (a part hung from its top and pressed from below), the signs turn over. Under
+Earth's gravity the difference is small for most machine parts: the same column's weight alone would buckle it at
+about 21,000 times Earth's gravity, so near a factor of 1, where the difference matters, its weight moves the factor
+by about 5 parts in 10⁵. It matters for tall or slender parts and for
+parts whose weight is a large share of their load.
+
+**The dead load that stays, for later.** The problem is `(K + K_σ(σ_dead) + λ K_σ(σ_live)) φ = 0`: the same search with K
+replaced by `K + K_σ(σ_dead)`. The document says which conditions stay (a key on the study naming them, or the weight
+alone as the dead load); the prestress is solved twice, once per set, on the same factorization; the engine takes a
+second geometric stiffness and checks that `K + K_σ(σ_dead)` is positive definite (the dead load alone must not buckle
+the part: a refusal of its own, with the factor of the dead load alone); the search and its refusals are unchanged. In
+galerkin a new argument and a second prestress, in the server a key and its checks: a few days, no new method. It is the next
+step, because of the weight. The check above is `studies/cad_buckling.py
+deadlive` (it builds the two pencils from the engine's own parts; no engine change).
+
+### 17.12 Cases
+
+Registered by acceptance from this section before the solve lands, as section 8; references are closed forms or an
+independent solve, and no gate is set from a result.
+
+### 17.13 Who changes what, and not in this version
+
+| Part | Changes |
+|---|---|
+| Readers and editing | the kind `buckling` and `yield_strength` in Studio's reader and editor and in the worker's reader |
+| Server | the checks, the prestress, the solve, the record, the summary, the warnings, the memory count and estimate, the sweep's summary |
+| Studio | the panel, the table of factors with the stress at each, the shapes, the prestress, the warnings |
+| Acceptance | the cases of section 17.12 |
+
+Not in this version: curved second-order elements; contact pairs; a thermal prestress; a dead load that stays while a
+live load grows; the factors of the reversed loads; buckling after yield; imperfections.
