@@ -392,13 +392,18 @@ study with an interface in contact the worker's protocol 12 gives, beside each `
 `bspline` and `other`, in the placed model's coordinates, the kernel's values unrounded. `outward` is +1 where the body's outward normal points along the surface's
 reference normal (away from the axis of a cylinder or a cone, from the centre of a sphere, from the tube's centre
 circle of a torus) and −1 otherwise (a hole, a groove). The normal is that reference normal times `outward`; its sign
-is never turned towards the triangle. Where the surface has no normal (on an axis, at a cone's apex), or its normal at
-a point faces away from the point's triangle (a cosine with the triangle's normal of −0.5 or less, which the engine
-refuses), the point takes its triangle's outward normal. Why −0.5: a normal of the wrong sign on a face the mesh
-follows within 60° lies below it, so it is still caught, while a sliver triangle turned just past 90° from the surface
-(near a cone's apex) keeps the surface's normal, which is right there: on a whole cone of radius 0.5 mm and height
-3 mm at h 1 mm, 17 of 19,800 points lay about 93° from their triangles, and with their triangles' normals the contact
-force missed the load by 1.3·10⁻³ at order 1 where with the surface's it balances it to 10⁻¹³. A face's values are used where every contact PLC vertex of that face lies within the curve
+is never turned towards the triangle, and every point takes it, however far its triangle turns from the surface;
+only where the surface has no normal (on an axis, at a cone's apex) does the point take its triangle's outward normal.
+The sign is checked once for each face: the surface's normals at the face's contact facets, weighed by their areas,
+must point out of the slave (a positive sum of the normal times each facet's outward area vector). Where they do not,
+the worker's `outward` is wrong for that face; it is not turned, and the run is refused with `CAD_STRUCTURE` `reason`
+`internal`, `params` `{"reason", "pair"}`. Surface values without `outward` give the face its triangles' normals, as
+values absent do. The engine checks the same once for each pair. Why no check at each point: slivers at a cone's apex
+lie past a right angle from the surface whose normal is right there, and any threshold at a point took some of them to
+their triangles' normals and the answer with them. On a whole cone of radius 0.3 mm and 2 mm long with a 2 mm collar,
+in a seat 4 mm wider, at h 1 mm, the normal force times the sine of the half angle missed the load by 0.64 % at order 1
+and 0.67 % at order 2 with a threshold of a cosine of −0.5 (120°); the registered slender cone in the same seat by
+3.8·10⁻⁴; with the surface's normal at every point both balance it to 10⁻¹⁵, under a load and under a pushed top. A face's values are used where every contact PLC vertex of that face lies within the curve
 tolerance in effect, or 10⁻⁶ of the face's size where that is larger, of its surface (the PLC holds its points to the
 curve tolerance: a spline face the kernel holds as a loosely fitted torus has its points, or at least its edges' points,
 on the spline, up to the fit's distance off the torus); otherwise, and for a face the worker
