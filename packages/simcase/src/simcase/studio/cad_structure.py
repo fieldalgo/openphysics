@@ -1289,6 +1289,9 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
     s = inputs["structure"]
     contacts = s["contacts"]
     pairs = [(f"{c['tag']}@{c['slave']}", f"{c['tag']}@{c['master']}") for c in contacts]
+    refusal = contact_shared_refusal(mesh, contacts)
+    if refusal:
+        return refusal
     from . import cad_fill
     if lifted is None:
         prescribed, owner = el.prescribed, el.owner
@@ -1402,6 +1405,33 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
             places[mesh.bodies[i]] = mesh.cells[(mesh.regions == i) & (lifted.tets == at[top]).any(axis=1)]
     with_held_edge_maxima(result, mesh, s["supports"], places)
     return result
+
+
+def contact_shared_refusal(mesh, contacts):
+    """CAD_STRUCTURE ``contact_shared_edge`` (cad_document_v17.md sections 11.4 and 11.9), after meshing: in a study listing
+    its bodies, a pair in contact whose two bodies share nodes of the mesh where they meet a body the study leaves out.
+    The node split is the whole model's, so where both were bonded to that body their meshes stay joined at the edge or
+    point they share with it, and the contact solve would take the two as one body. ``params`` ``{reason, pair,
+    bodies, left_out}``: the contact tag, its slave and master, and the left-out bodies at those nodes, in the model's
+    order. None without such a pair (a study of the whole model has none)."""
+    parent = getattr(mesh, "parent", None)
+    if parent is None:
+        return None
+    index = {b: i for i, b in enumerate(mesh.bodies)}
+    for c in contacts:
+        nodes = [np.unique(mesh.cells[mesh.regions == index[b]]) for b in (c["slave"], c["master"])]
+        shared = np.intersect1d(*nodes)
+        if not len(shared):
+            continue
+        whole = np.asarray(mesh.whole)[shared]
+        touching = np.isin(parent.cells, whole).any(axis=1)
+        left = [b for i, b in enumerate(parent.bodies) if b not in index and np.any(touching & (parent.regions == i))]
+        names = ", ".join(left) or "a left-out body"
+        return _refused("CAD_STRUCTURE", f"Bodies {c['slave']} and {c['master']} are set in contact ({c['tag']}) but "
+                        f"their meshes are joined where they meet {names}, which the study leaves out, so the contact "
+                        f"cannot be solved. Add {names} to the study's bodies.", reason="contact_shared_edge", pair=c["tag"],
+                        bodies=[c["slave"], c["master"]], left_out=left)
+    return None
 
 
 def listed_record(result, mesh, inputs):
