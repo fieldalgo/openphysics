@@ -382,7 +382,7 @@ Criteria were registered before the code. `tests/simcase/test_mechanics_connecti
 | C6 | axial frequency of a rod with a tip mass and a spring to ground, three meshes, closed form | order ≥ 1.8, last error ≤ 2e-3 | orders 2.22 and 1.95, last 1.2e-5 |
 | C7 | every refusal above | code and path | met |
 | C8 | a joint's force against the balance of its part and against galerkin's bonded pair; the warning with and without tension | 1e-8; exact | met |
-| Q6 | the bracket at `element_order: 2` against the independent 410, 802, 2426, 3702 Hz (registered 2027-01-02, before the code) | 2 % each | 0.9, 1.1, 1.5, 0.5 % on elements of 3, 4 and 10 mm; 0.1 % at 2.5 mm |
+| Q6 | the bracket at `element_order: 2` against the independent 410, 802, 2426, 3702 Hz (registered 2027-01-02, before the code) | 2 % each | 1.0, 1.2, 1.8, 0.5 % on the elements of 4 and 10 mm of the example; 0.1 % at 2.5 mm |
 | Q7 | C1 at `element_order: 2`, also on the mesh read back | bit for bit | met |
 | Q8 | frequencies and shapes on linear tetrahedra, before and after: three documents, four engine models | bit for bit | met |
 | Q10 | no `W-P1-LOCKING` at order 2; `W-P2-THIN-PLATE` as without connections | exact | met |
