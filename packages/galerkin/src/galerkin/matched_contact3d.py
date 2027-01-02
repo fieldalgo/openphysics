@@ -746,6 +746,32 @@ def _nonnegative(M, q, tol):
     raise ContactConvergenceError("the least-energy pressures after a cycle did not settle", None)
 
 
+def _held_into(pairs, offsets, fixed, G, u, floor):
+    """``(pair, count, depth)`` for the first pair with vertices whose three components and their twin's are all held
+    by supports and whose gap there, (c_s . u_s + c_m . u_m) / |c_s| with c the vertex's own coefficients in its gap
+    row, is below -``floor`` (m); None where there is none. A vertex held on both sides with no overlap is solved."""
+    held = np.zeros(len(u), bool)
+    held[fixed] = True
+    start = 0
+    for index, pr in enumerate(pairs):
+        worst, count = 0.0, 0
+        for k, (node, twin) in enumerate(zip(pr["nodes"].tolist(), pr["twin"].tolist())):
+            mine = offsets[pr["slave"]] + 3 * node + np.arange(3)
+            theirs = offsets[pr["master"]] + 3 * twin + np.arange(3)
+            if not (held[mine].all() and held[theirs].all()):
+                continue
+            row = G[start + k]
+            cs, cm = row[:, mine].toarray().ravel(), row[:, theirs].toarray().ravel()
+            size = np.linalg.norm(cs)
+            gap = (cs @ u[mine] + cm @ u[theirs]) / size if size > 0 else 0.0
+            if gap < -floor:
+                worst, count = max(worst, -gap), count + 1
+        if count:
+            return index, count, worst
+        start += len(pr["nodes"])
+    return None
+
+
 class _Once:
     """One Cholesky factor of K + r G^T W^-1 G for every active set; the pressures by GMRES."""
 
@@ -985,6 +1011,14 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
     # after the solve: fixed
     g = G @ u
     scale = max(np.abs(u).max(), 1e-300)
+    # a vertex whose own components and its twin's are all held by supports can neither open nor close; where the
+    # supports hold the two sides into each other there, the contact cannot part them: refused as not settling
+    into = _held_into(pairs, offsets, fixed, G, u, TOUCH * scale)
+    if into is not None:
+        pair, count, depth = into
+        raise ContactConvergenceError(f"contact pair {pair}: the supports hold {count} of its vertices on both sides "
+                                      f"into each other (by up to {depth:.3g} m), which the contact cannot part",
+                                      tuple(history))
     pressing = p > 0
     touching = ~pressing & (np.abs(g / w) <= TOUCH * scale)
     if R.shape[1]:

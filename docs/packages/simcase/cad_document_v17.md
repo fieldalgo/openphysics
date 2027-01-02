@@ -480,6 +480,10 @@ hold a group.
   where a pair's vertices next to a support on both sides have pressures the solve hardly decides: a tube pressed into
   a ring from inside, both held at one end, went round at order 1 from h 1.5 mm down. The contact force there is
   decided all the same: four ways to the state gave its normal force within 2 × 10⁻¹¹ of each other at h 1.5 mm.
+- **Held on both sides.** A vertex of a pair whose three components and those of its twin are all held by supports
+  can neither open nor close. Where the supports leave no gap there (as at the held end of that tube) the run is
+  solved; where they hold the two sides into each other, beyond the touching floor above, the contact cannot part them
+  and the run is refused `contact_settle`, with the states it tried.
 - **Two reasons, two fixes.** `contact_lifts` (no equilibrium: change the load, or add a support that takes it) and
   `contact_unfixed` (an equilibrium whose position is not decided: add a support along the free motion) are kept apart
   because they are fixed in different ways.

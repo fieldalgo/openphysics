@@ -1287,3 +1287,49 @@ def test_a_wrong_surface_is_refused_naming_the_pair_it_is_in(native, monkeypatch
     out = cad_study.run(doc, "study99", 2.0, jobs=Jobs(), reuse=False)
     assert out.get("code") == "CAD_STRUCTURE", out
     assert out["params"] == dict(reason="internal", pair="~body5|body8"), out["params"]
+
+
+def test_a_contact_held_into_itself_is_refused_with_the_sets_it_tried(native):
+    """Sections 11.5 and 11.9: two blocks in contact, the lower held at its side x = 0 and its bottom, the upper's side
+    x = 0 pushed 1 um down, so the vertices of the pair on that edge are held on both sides to displacements that push
+    the two into each other; the contact cannot hold that, and the run is refused contact_settle with the number of
+    active sets it tried. Those vertices have no free component and are left out of the sets; their gap is checked
+    after the solve, and it overlaps."""
+    import cad_contact_shapes as shapes
+    import cad_enclosure_docs as D
+    cmds = [D.rect("s1", "XY", 0, 0, 10, 10, "a"), D.ext("e2", "s1", "body3", "new", 5),
+            D.rect("s3", "wp1", 0, 0, 10, 10, "b"), D.ext("e4", "s3", "body8", "new", 5)]
+    doc, table = shapes._replayed(cmds, [D.wp(1, 5)])
+    find = shapes._finder(table)
+    conds = [dict(kind="fixed", faces=find("body3", axis=0, value=0.0) + find("body3", axis=2, value=0.0)),
+             dict(kind="displacement", dx=0, dy=0, dz=-0.001, faces=find("body8", axis=0, value=0.0))]
+    out = cad_study.run(shapes._with(doc, conds, 1), shapes.STUDY, 2.5, jobs=Jobs(), reuse=False)
+    assert out.get("code") == "CAD_STRUCTURE", out
+    assert out["params"]["reason"] == "contact_settle" and isinstance(out["params"]["iterations"], int), out["params"]
+    assert out["params"]["iterations"] >= 1
+
+
+def _stacked(upper_x0):
+    """Two 10 x 10 x 5 mm blocks, body8 on body3 in contact; body3 held at its side x = 0 and its bottom, body8's side
+    x = 0 held with ``upper_x0`` and 1 MPa on its top."""
+    import cad_contact_shapes as shapes
+    import cad_enclosure_docs as D
+    cmds = [D.rect("s1", "XY", 0, 0, 10, 10, "a"), D.ext("e2", "s1", "body3", "new", 5),
+            D.rect("s3", "wp1", 0, 0, 10, 10, "b"), D.ext("e4", "s3", "body8", "new", 5)]
+    doc, table = shapes._replayed(cmds, [D.wp(1, 5)])
+    find = shapes._finder(table)
+    conds = [dict(kind="fixed", faces=find("body3", axis=0, value=0.0) + find("body3", axis=2, value=0.0)),
+             dict(kind="displacement", **upper_x0, faces=find("body8", axis=0, value=0.0)),
+             dict(kind="pressure", pa=1e6, faces=find("body8", axis=2, value=10.0))]
+    return shapes._with(doc, conds, 1)
+
+
+def test_a_contact_held_on_both_sides_without_a_gap_is_solved(native):
+    """Sections 11.5 and 11.6: as the test above, but body8's side x = 0 held where body3's is (dx = dy = dz = 0) and
+    1 MPa on its top: the vertices of the pair on that edge are held on both sides with no gap between them, left out
+    of the sets, and the run solves, the contact pressing."""
+    import cad_contact_shapes as shapes
+    out = cad_study.run(_stacked(dict(dx=0, dy=0, dz=0)), shapes.STUDY, 2.5, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), {k: out.get(k) for k in ("code", "params", "refused")}
+    c = out["record"]["values"]["contacts"]["~body3|body8"]
+    assert c["normal_force_n"] > 0 and c["pressing_vertices"] > 0, c

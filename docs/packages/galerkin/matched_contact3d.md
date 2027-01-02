@@ -132,7 +132,9 @@ components (bodies held by their supports), the set of the least energy is taken
 `A = G S⁻¹ Gᵀ` (one solve with the factor per row), from it `M = G K⁻¹ Gᵀ` and the pressures `λ ≥ 0` of the least
 `½ λᵀ M λ + qᵀ λ` by Lawson and Hanson's active-set method, whose set is then solved and judged as any other, with
 `FINISH_SETS` (20) more sets allowed. Otherwise, or where that fails, it raises `ContactConvergenceError` with the sets
-tried. A solve that settles never takes it, so its answer is unchanged to the bit. On a tube pressed into a ring from
+tried. A solve that settles never takes it, so its answer is unchanged to the bit. After the solve, a vertex whose
+components and its twin's are all prescribed, and whose own gap there is below `-TOUCH` of the largest displacement
+(the supports hold the two sides into each other), raises `ContactConvergenceError` too. On a tube pressed into a ring from
 inside at order 1 (both held at one end), at h 1.25 and 1 mm, it took 291 and 422 solves for `A` at 291 and 422
 contact rows (1.2 and 3.9 s). The MINRES route (where `before_factorization` answered `False`) does not take it. Measured on CAD meshes of
 two plates: held by their supports they settled in 6 or 7 sets up to 14,117 contact vertices; with the upper plate held
