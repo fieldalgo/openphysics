@@ -567,6 +567,9 @@ const pathSegments=p=>p.match(/\[\]|[^.[\]]+/g);
 // that two regions shared can be split into both names with no change of the answer.
 const REGION_MAPS=Object.freeze(['heat_source_density','static_load.heat_source_density','material_axes',
  'initial_temperature','initial_velocity','initial_displacement','wheel_body_force_density','narrow_ducts','porous_regions']);
+// The REGION_MAPS whose values belong to the region's material (a porous frame, a narrow duct's gas, the axes of an
+// anisotropic record): a layer that changes its material does not take them to its new region name.
+const MATERIAL_MAPS=Object.freeze(['material_axes','narrow_ducts','porous_regions']);
 // The strings of NAME_PATHS that name a region: one string cannot name two, so these are told, not split.
 const REGION_STRINGS=Object.freeze(['conductors.*.region','motion.*.region','initial_cracks[].lower_region',
  'initial_cracks[].upper_region','interface.lower_regions[]','interface.upper_regions[]','inputs.*.region','outputs.*.region']);
@@ -583,11 +586,11 @@ function regionNamesBut(comp,f,skip=null){
 /** In place: every REGION_MAPS entry of doc's physics at region name `from` is given to `to` too, with the same value
  * (a key `to` already there is left and listed in `kept`); the REGION_STRINGS that name `from` are listed in `told`.
  * Returns {split, kept, told} as "<map> <name>" and "<path>" words. */
-function splitRegion(doc,from,to){
+function splitRegion(doc,from,to,maps=REGION_MAPS){
  const split=[],kept=[],told=[];
  for(const [k,entry] of Object.entries(doc.physics||{})){
   if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
-  for(const path of REGION_MAPS){
+  for(const path of maps){
    const segs=path.split('.');let at=entry;for(const s of segs)at=at&&typeof at==='object'?at[s]:undefined;
    if(!at||typeof at!=='object'||Array.isArray(at)||!Object.hasOwn(at,from))continue;
    if(Object.hasOwn(at,to)){if(JSON.stringify(at[to])!==JSON.stringify(at[from]))kept.push(`${path} ${to}`);continue;}
@@ -621,16 +624,21 @@ function layerRegionSplit(doc,out,key,text){
  for(const l of f.layers)if(l!==layer){const r=l?.region??l?.material;if(typeof r==='string')others.add(r);}
  if(!others.has(from)||from===text)return '';
  const who=`the layer ${layer.name} and another region`;
- if(text!==''&&!others.has(text))return splitText(from,text,who,splitRegion(out,from,text));
+ if(text!==''&&!others.has(text)){
+  // the values of the old material's region that belong to that material (MATERIAL_MAPS) stay with it: the new
+  // material is another one, and they are told instead
+  const moved=splitRegion(out,from,text,REGION_MAPS.filter(p=>!MATERIAL_MAPS.includes(p))),own=regionValues(out,from,MATERIAL_MAPS);
+  return splitText(from,text,who,moved)+(own.length?` ${listed(own)} of ${from} ${own.length===1?'belongs':'belong'} to ${from}'s material and no longer ${own.length===1?'reaches':'reach'} the layer ${layer.name}, which is ${text} now.`:'');
+ }
  const {told}=splitRegion(JSON.parse(JSON.stringify(out)),from,'\u0000'),maps=regionValues(out,from);
  if(!maps.length&&!told.length)return '';
  return ` ${listed([...maps,...told])} of ${from} no longer reach${maps.length+told.length===1?'es':''} the layer ${layer.name}: ${text===''?'a void layer takes none':`${text} is another region's name, and giving it those values would change that region`}.`;
 }
 /** The REGION_MAPS of doc's physics that hold region name `name`. */
-function regionValues(doc,name){
+function regionValues(doc,name,maps=REGION_MAPS){
  const out=[];
  for(const entry of Object.values(doc.physics||{})){if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
-  for(const path of REGION_MAPS){let at=entry;for(const s of path.split('.'))at=at&&typeof at==='object'?at[s]:undefined;
+  for(const path of maps){let at=entry;for(const s of path.split('.'))at=at&&typeof at==='object'?at[s]:undefined;
    if(at&&typeof at==='object'&&!Array.isArray(at)&&Object.hasOwn(at,name))out.push(path);}}
  return [...new Set(out)];
 }
