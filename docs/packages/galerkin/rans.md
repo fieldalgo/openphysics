@@ -165,7 +165,8 @@ for mesh in meshes[1:]:
 - `negative_working_variable_count`, the number of P2 degrees of freedom where ν̃ < 0 (the model's negative branch,
   where μ_t = 0), and `working_variable_min_over_nu`, the smallest ν̃/ν. They are reported, not warned about: a
   negative ν̃ is allowed by the model (added 2027-01-02; on the flat plate at ν = 2e-9, 138, 161 and 1,252 of them on
-  M1–M3, down to −6079ν, spread along the plate up to y = 0.12).
+  M1–M3, down to −6079ν, spread along the plate up to y = 0.12). The number also counts values negative by
+  rounding alone (−1e-12ν and smaller), so read it with the smallest ν̃/ν.
 
 `evaluate(points)` interpolates velocity, pressure and ν̃ at points.
 
@@ -180,7 +181,7 @@ Warnings besides `RansExperimentalWarning`:
   factor of two. At ν = 2e-9 on the same plate meshes (largest first-vertex y⁺ 71, 48 and 36 on M1–M3) c_f(0.97)
   was 2.12e-4, 5.90e-4 and 1.28e-3: it more than doubled with each halving of the mesh. The message says what was
   measured nearest to the y⁺ it found, and that nothing was measured between y⁺ 11.3 and 20.9 or between 20.9 and
-  36; from y⁺ 36 it says such a wall shear is not usable as an answer (text changed 2027-01-02; when it warns is
+  36; from y⁺ 36 it says that in a turbulent boundary layer such a wall shear is not usable as an answer (text changed 2027-01-02; when it warns is
   unchanged).
 - `RansResolutionWarning` also when the wall shear alternates from one wall edge to the next (registered
   2027-01-01). On the finest flat-plate mesh at ν = 5e-8 the shear, taken from the P2 velocity gradient of each wall

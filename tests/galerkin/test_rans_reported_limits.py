@@ -23,10 +23,11 @@ pytestmark = pytest.mark.filterwarnings("ignore::galerkin.rans.RansExperimentalW
 def test_the_y_plus_warning_says_what_was_measured_nearest():
     assert gr.WALL_Y_PLUS_LIMIT == 5.0                                   # when it warns is as before
     low, between, above_21, far = (gr._y_plus_measured(v) for v in (8.0, 15.0, 25.0, 50.0))
+    assert gr._y_plus_measured(35.8) == far
     assert "within 1.4 %" in low and "up to y+ 11.3" in low and "nothing" not in low
     assert "6.5 % high at y+ 21" in between and "nothing was measured between them" in between
     assert "nothing was measured between y+ 21 and 36" in above_21 and "more than doubled" in above_21
-    assert "more than doubled each time the mesh was halved" in far and "not usable" in far
+    assert "more than doubled each time the mesh was halved" in far and "in a turbulent boundary layer such a wall shear is not usable" in far
     assert "6.5 %" not in far
 
 
