@@ -26,6 +26,7 @@ import numpy as np
 from . import _solve_store
 from . import conjugate_heat2d as c2
 from . import flow3d
+from . import fluid_load3d
 from . import mechanics3d as m3
 from . import results_common
 from . import shared_nodes
@@ -961,6 +962,7 @@ class _Heated:
         self.doc = doc
         self.looped = False                 # whether an accepted loop solves the entry (``_coupling_start``)
         self.flow = None                    # and the flow of its first iteration, which every other one takes
+        self.sends_force, self.force = False, None          # whether that flow's force on the solids goes out, and the force
         self.prepared = _prepared(doc)
         whole, table = self.prepared.mesh, self.prepared.region_materials
         kept = [r for r in whole.region_names if table[r] in conductors]
@@ -974,13 +976,16 @@ class _Heated:
 def _coupling_prepare(doc, name):
     from types import SimpleNamespace
     view = doc.views[name]
+    sends_force = fluid_load3d.sends(doc, name)
     if SOURCE not in view._resolution.coupled_inputs:
-        return SimpleNamespace(view=view, mesh=None, triangle_regions=None)      # nothing comes in
+        return SimpleNamespace(view=view, mesh=None, triangle_regions=None, sends_force=sends_force, force=None)      # nothing comes in
     (source,) = {c["from"].partition(".")[0] for c in doc.data["couplings"].values() if c["to"] == f"{name}.{SOURCE}"}
     left = doc.views[source]._resolution.left_out_materials
     copied = view.copy()
     copied.validate()
-    return _Heated(copied, set(view.si["materials"]) - left)
+    state = _Heated(copied, set(view.si["materials"]) - left)
+    state.sends_force = sends_force
+    return state
 
 
 def _coupling_solve(state, inputs, verbose):
@@ -1003,8 +1008,13 @@ def _coupling_solve(state, inputs, verbose):
     part, chosen, kept = _solids(result)
     if SOURCE in inputs and result.heat.element_order == 1 and not state.looped:
         _flag_source(result, part, chosen, kept)
-    return result, {"temperature": Field(part, np.asarray(result.heat.temperature, dtype=float)[kept], location="node",
-                                         unit="K", name="temperature")}
+    outputs = {"temperature": Field(part, np.asarray(result.heat.temperature, dtype=float)[kept], location="node",
+                                    unit="K", name="temperature")}
+    if state.sends_force:
+        if state.force is None:             # that of the flow, which a loop solves once
+            state.force = fluid_load3d.field(result, part, kept, INTERFACE)
+        outputs[fluid_load3d.PORT] = state.force
+    return result, outputs
 
 
 def _solids(result):
@@ -1058,12 +1068,13 @@ def _coupling_check(view, name, coupled, materials):
 
 
 def _coupling():
-    """``thermal.conjugate3d`` in a multiphysics document: it gives the temperature of its solids and takes
-    the heat of a current in them. With both, a loop (``cooled_conductor``): the flow is solved once in it."""
+    """``thermal.conjugate3d`` in a multiphysics document: it gives the temperature of its solids and the
+    force of its fluid on them, and takes the heat of a current in them. With that heat and the temperature back in the
+    conductivity, a loop (``cooled_conductor``): the flow is solved once in it."""
     from .cooled_conductor import on_regions
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
-                        outputs=frozenset({"temperature"}), solid_part=True, as_sent=frozenset({SOURCE}),
+                        outputs=frozenset({"temperature", fluid_load3d.PORT}), solid_part=True, as_sent=frozenset({SOURCE}),
                         start=_coupling_start, settled=_coupling_settled, on_regions=on_regions)
 
 

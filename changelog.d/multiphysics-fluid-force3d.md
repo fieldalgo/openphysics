@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- A multiphysics document now carries the force of a fluid to the part that it cools: `thermal.conjugate3d.interface_force` → `mechanics.thermoelastic3d.interface_force`, beside the temperature, one way. Pressure and friction load the faces between solid and fluid as forces at their vertices, read from the flow's momentum equations, so their sum is the force of the solved flow. The new key `system_gauge_pressure` of the structure says how far the real system's pressure is above the surroundings, which a flow solve does not know; without it the document says that it took 0 Pa. `W-CHANNEL-DEFORMED` tells of a part that changes the width of a passage by more than 3 %: the flow is that of the undeformed one. Documents without the coupling are unchanged. One registered criterion is not met: the deflection of a thin strip converges with order 1.20 against 1.5, with and without the fluid, because linear tetrahedra are too stiff in bending. The example is `python -m simcase example multiphysics_coolant_pressure3d`; Studio does not run it. See [the force of the fluid on the part](docs/packages/simcase/multiphysics_document.md#the-force-of-the-fluid-on-the-part).
+
+## 한국어
+
+- 다중물리 문서가 이제 유체의 힘을 그 유체가 식히는 부품에 넘깁니다: 온도와 나란히 `thermal.conjugate3d.interface_force` → `mechanics.thermoelastic3d.interface_force`, 한 방향입니다. 압력과 마찰이 고체와 유체 사이 면의 꼭짓점에 힘으로 걸립니다. 유동의 운동량 방정식에서 읽으므로 그 합은 풀린 유동의 힘과 같습니다. 구조의 새 키 `system_gauge_pressure`는 실제 계통의 압력이 주위보다 얼마나 높은지이며, 유동 풀이는 이것을 모릅니다. 주지 않으면 0 Pa로 풀었다고 문서가 알립니다. `W-CHANNEL-DEFORMED`는 부품이 통로의 폭을 3 % 넘게 바꿀 때 알립니다. 유동은 변형하지 않은 통로의 것이기 때문입니다. 이 결합이 없는 문서는 그대로입니다. 등록한 기준 하나를 충족하지 못했습니다: 얇은 띠의 처짐이 차수 1.20으로 수렴합니다(기준 1.5). 유체가 있든 없든 같으며, 선형 사면체가 휨에 너무 뻣뻣하기 때문입니다. 예제는 `python -m simcase example multiphysics_coolant_pressure3d`이며, Studio는 실행하지 않습니다. [유체가 부품을 미는 힘](packages/simcase/multiphysics_document.md#유체가-부품을-미는-힘)을 보십시오.

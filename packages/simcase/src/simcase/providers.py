@@ -306,7 +306,8 @@ _BUILTIN_MANIFEST = {
     "mechanics.thermoelastic3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                                   "ports": [_out("displacement", "displacement", "m", "node"),
                                             _out("stress", "stress", "Pa", "element"),
-                                            _in("temperature", "temperature", "K", "node")]},
+                                            _in("temperature", "temperature", "K", "node"),
+                                            _in("interface_force", "force", "N", "node")]},
     "mechanics.transient_thermoelastic3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                                             "ports": [_out("displacement", "displacement", "m", "node"),
                                                       _out("stress", "stress", "Pa", "element"),
@@ -531,6 +532,7 @@ _BUILTIN_MANIFEST = {
     "thermal.conjugate3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("temperature", "temperature", "K", "node"),
                                       _out("velocity", "velocity", "m/s", "node"),
+                                      _out("interface_force", "force", "N", "node"),
                                       _in("heat_source_density", "joule_power_density", "W/m^3", "element")]},
     # 2D transient conjugate heat: the temperature at the mesh vertices and the steady flow's velocity at its own nodes
     "thermal.transient_conjugate2d": {"field": "heat", "engine": "galerkin", "process": "in_process",

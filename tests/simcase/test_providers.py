@@ -144,6 +144,8 @@ def test_builtin_ports_are_registry_quantities_with_their_si_unit():
         ("joule3d", "temperature", "node", "single"),
         # the heat of a current in a part that a fluid cools: electric.steady3d -> thermal.conjugate3d
         ("thermal.conjugate3d", "heat_source_density", "element", "single"),
+        # the force of that fluid on the part: thermal.conjugate3d -> mechanics.thermoelastic3d
+        ("mechanics.thermoelastic3d", "interface_force", "node", "single"),
     }
 
 
