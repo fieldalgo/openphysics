@@ -1063,17 +1063,32 @@ class Mesh:
         number = np.full(len(self.nodes), -1, dtype=np.int64)
         number[used] = np.arange(len(used))
         out = object.__new__(Mesh)
-        out.nodes, out.cells = self.nodes[used], number[self.cells[cells_kept]]
+        tags = [t[1:].split("|", 1) for t in self.bonded if t.startswith("~")]
+        bonded = {frozenset((index[x], index[y])) for x, y in tags if x in index and y in index}
+        cells, copies = number[self.cells[cells_kept]], parted_nodes(self.cells, self.regions, cells_kept, number,
+                                                                    bonded)
+        whole = used
+        if copies is not None:                                 # version 16 section 18.2: nodes joined only through
+            cells, extra, of_body = copies                     # left-out tetrahedra, parted; copies after the others
+            whole = np.concatenate([used, extra])
+        out.nodes, out.cells = self.nodes[whole], cells
         renumber = np.full(len(self.bodies), -1, dtype=np.int64)
         renumber[[index[b] for b in keep]] = np.arange(len(keep))
         out.regions, out.bodies = renumber[self.regions[cells_kept]], keep
-        out.source, out.whole, out.bonded = self.source[used], used, self.bonded
+        out.source, out.whole, out.bonded = self.source[whole], whole, self.bonded
         out.contact_pairs = self.contact_pairs                 # the rows of a kept tag are all kept, in order
-        out.parent = self                                      # the whole split mesh, for contact_shared_refusal
         out.whole_cells = np.flatnonzero(cells_kept)           # each kept tetrahedron's number in the whole mesh
         pair = lambda tag: tuple(tag[1:].split("|", 1)) if tag.startswith("~") else None
         inside = lambda tag: pair(tag) is not None and all(b in keep for b in pair(tag))
-        out.sides = {b: {t: number[tri] for t, tri in self.sides.get(b, {}).items()} for b in keep}
+
+        def numbered(tri, body):
+            got = number[tri]
+            if copies is not None:                             # a parted node: the copy of this body's tetrahedra
+                mine = of_body.get(index[body], {})
+                if mine:
+                    got = np.vectorize(lambda v, n: mine.get(int(v), n), otypes=[np.int64])(tri, got) if len(tri) else got
+            return got
+        out.sides = {b: {t: numbered(tri, b) for t, tri in self.sides.get(b, {}).items()} for b in keep}
         out.contact_tags = {t for t in self.contact_tags if inside(t)}
         out.free = {f"{t}@{b}": tri for b in keep for t, tri in out.sides[b].items()
                     if t in self.contact_tags and not inside(t)}  # galerkin names every outer face; none loads these
@@ -1103,6 +1118,100 @@ class Mesh:
         traces.update(out.free)
         out._finish(traces)
         return out
+
+
+def parted_nodes(cells, regions, kept, number, bonded=frozenset()):
+    """The parting of a listed mesh's nodes (cad_document_v16.md section 18.2), or None where no node is parted.
+    ``cells`` (T, 4) and ``regions`` (T,) are the whole split mesh's, ``kept`` (T,) its listed tetrahedra and
+    ``number`` each whole node's number in the listed mesh (-1 for one no listed tetrahedron uses).
+
+    Around each node its tetrahedra are grouped by the faces they share: all of them (the whole model's groups) and
+    the listed ones, a body's own listed tetrahedra there counted as one group. Listed groups that one whole group holds
+    are joined there only through left-out tetrahedra: each takes a node of its own. A listed group in no such whole
+    group (one that meets them there without faces, such as a body bonded elsewhere meeting them at an edge) joins
+    each group to part one of whose bodies is bonded to one of its own (``bonded``, pairs of region indices, the
+    document's bonded pairs), and stays alone where none is; joined so, groups share a node. Of the node's groups
+    so joined, the one with the lowest tetrahedron keeps the listed number, the others take copies. Returns ``(cells, extra, of_body)``: the listed tetrahedra's corners in
+    the listed numbering with the copies, the whole node of each copy in order (numbered after the listed nodes), and
+    per region index ``{whole node: listed number}`` of the copies its tetrahedra take."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    cells = np.asarray(cells, dtype=np.int64)
+    count = len(cells)
+    local = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])
+    corner_of = np.arange(4 * count).reshape(count, 4)
+    key = np.sort(cells[:, local], axis=2).reshape(-1, 3)
+    owner = np.repeat(np.arange(count), 4)
+    order = np.lexsort(key.T[::-1])
+    same = np.all(key[order[1:]] == key[order[:-1]], axis=1)
+    a, b = owner[order[:-1][same]], owner[order[1:][same]]           # the tetrahedra on each shared face
+    shared = key[order[:-1][same]]                                  # its three nodes
+    if not len(a):
+        return None
+    ca = np.concatenate([corner_of[a, np.argmax(cells[a] == shared[:, [k]], axis=1)] for k in range(3)])
+    cb = np.concatenate([corner_of[b, np.argmax(cells[b] == shared[:, [k]], axis=1)] for k in range(3)])
+    size = 4 * count
+
+    def groups(u, v):
+        graph = coo_matrix((np.ones(len(u)), (u, v)), shape=(size, size))
+        return connected_components(graph, directed=False)[1]
+    whole = groups(ca, cb)
+    corner_kept = np.repeat(kept, 4)
+    both = corner_kept[ca] & corner_kept[cb]
+    node = cells.ravel()
+    # a body's own listed tetrahedra around a node are one group: each listed corner joined to the first of its
+    # node and region
+    listed = np.flatnonzero(corner_kept)
+    pair_key = node[listed] * (int(regions.max()) + 1) + np.repeat(regions, 4)[listed]
+    by_key = np.argsort(pair_key, kind="stable")
+    alike = pair_key[by_key[1:]] == pair_key[by_key[:-1]]
+    bu, bv = listed[by_key[:-1][alike]], listed[by_key[1:][alike]]
+    mine = groups(np.concatenate([ca[both], bu]), np.concatenate([cb[both], bv]))
+    left_out = np.zeros(size, dtype=bool)
+    left_out[np.unique(whole[~corner_kept])] = True                 # whole groups holding a left-out tetrahedron
+    triples = np.unique(np.column_stack([node[listed], whole[listed], mine[listed]]), axis=0)
+    at, start, many = np.unique(triples[:, :2], axis=0, return_index=True, return_counts=True)
+    parted = at[(many > 1) & left_out[at[:, 1]], 0]
+    if not len(parted):
+        return None
+    flagged = {(int(v), int(w)) for v, w in at[(many > 1) & left_out[at[:, 1]]]}
+    new = number[cells[kept]].copy()
+    kept_index = np.full(count, -1, dtype=np.int64)
+    kept_index[kept] = np.arange(int(kept.sum()))
+    extra, of_body, next_number = [], {}, int(number.max()) + 1
+    for v in np.unique(parted).tolist():
+        corners = listed[node[listed] == v]                         # in the mesh's order of tetrahedra
+        order = list(dict.fromkeys(int(g) for g in mine[corners]))
+        bodies = {g: {int(r) for r in regions[corners[mine[corners] == g] // 4]} for g in order}
+        to_part = {g for g in order if any((v, int(whole[d])) in flagged for d in corners[mine[corners] == g].tolist())}
+        joined = {g: g for g in order}
+
+        def root(g):
+            while joined[g] != g:
+                g = joined[g]
+            return g
+        for i, g in enumerate(order):                               # a group not to part joins the groups its bodies
+            for h in order[i + 1:]:                                 # are bonded to; groups to part stay apart
+                if (g not in to_part or h not in to_part) and any(
+                        frozenset((x, y)) in bonded for x in bodies[g] for y in bodies[h]):
+                    joined[root(h)] = root(g)
+        slot = {}
+        for g in order:
+            r = root(g)
+            if r not in slot:
+                if not slot:
+                    slot[r] = int(number[v])
+                else:
+                    slot[r] = next_number
+                    extra.append(v)
+                    next_number += 1
+        for c in corners.tolist():
+            n = slot[root(int(mine[c]))]
+            t = c // 4
+            new[kept_index[t], c % 4] = n
+            if n != number[v]:
+                of_body.setdefault(int(regions[t]), {})[v] = n
+    return new, np.asarray(extra, dtype=np.int64), of_body
 
 
 def _electrodes(mesh, electrodes, conditions):
