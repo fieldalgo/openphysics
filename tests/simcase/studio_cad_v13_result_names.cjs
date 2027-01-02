@@ -9,7 +9,7 @@ const NAMES=[['cad-transient-heat-v1','cad-transient-heat-v2'],['cad-electric-v1
 
 test('a run expects the new name and takes the earlier one',async()=>{
  const R=await import(base+'workspace-cad-run.mjs');
- assert.deepEqual(Object.values(R.RESULT_KINDS).sort(),['cad-electric-v2','cad-joule-v2','cad-modes-v1','cad-structural-v2','cad-structural-v2','cad-sweep-v2','cad-transient-heat-v2']);
+ assert.deepEqual(Object.values(R.RESULT_KINDS).sort(),['cad-buckling-v1','cad-electric-v2','cad-joule-v2','cad-modes-v1','cad-structural-v2','cad-structural-v2','cad-sweep-v2','cad-transient-heat-v2']);
  const kinds={'cad-transient-heat-v2':'transient_heat','cad-electric-v2':'electric','cad-joule-v2':'joule','cad-structural-v2':'structural','cad-sweep-v2':'sweep'};
  for(const [old,now] of NAMES){
   const study={id:'s',kind:kinds[now]};
