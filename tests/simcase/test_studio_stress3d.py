@@ -81,6 +81,7 @@ def stress_card(supports=None) -> dict:
     """Studio's card 1 ("Via in a layer stack (3D heat)", 40 um) with Solid mechanics as Studio writes it:
     the heat entry turned mechanics.thermoelastic3d at physics.heat, stress free at 300 K, z0 fixed."""
     data = json.loads(CARD.read_text(encoding="utf-8"))
+    data["mesh"].pop("controls", None)  # card 1 without its via mesh control: its geometry at this file's sizes
     for name, (e, nu, alpha) in ELASTIC.items():
         data["materials"][name].update({"youngs_modulus": e, "poisson_ratio": nu, "linear_expansion_coefficient": alpha})
     data["physics"]["heat"].update({"type": KIND, "stress_free_temperature": "300 K",

@@ -57,8 +57,14 @@ class Contacts:
         self.corners = self.cells.shape[1]                                                # 4 of a tetrahedron, 3 of a triangle
         if self.corners == 4:
             faces = self.cells[:, _FACES].reshape(-1, 3)
-            order = np.lexsort(faces.T)
-            same = np.flatnonzero((faces[order[1:]] == faces[order[:-1]]).all(axis=1))
+            if self.n < 2_000_000:                          # one number to a face, which sorts twice as fast, in the same order
+                keys = (faces[:, 2] * self.n + faces[:, 1]) * self.n + faces[:, 0]
+                order = np.argsort(keys, kind="stable")
+                keys = keys[order]
+                same = np.flatnonzero(keys[1:] == keys[:-1])
+            else:
+                order = np.lexsort(faces.T)
+                same = np.flatnonzero((faces[order[1:]] == faces[order[:-1]]).all(axis=1))
         else:
             sides = self.cells[:, _SIDES]
             keys = (sides[:, :, 0] * self.n + sides[:, :, 1]).ravel()
@@ -66,6 +72,7 @@ class Contacts:
             same = np.flatnonzero(keys[order[1:]] == keys[order[:-1]])
         self.first, self.second = order[same], order[same + 1]                            # side numbers, ``corners`` to a cell
         self._kept, self._sorted, self._bodies, self._slopes, self._level = {}, {}, {}, None, None
+        self._ends = {}
 
     def at(self, joined=None, joining=None):
         """``[(keys, width, label, mine, broken, rows)]`` of what the cells ``joined`` leave open, which the cells ``joining`` may
@@ -114,6 +121,59 @@ class Contacts:
             if len(broken):
                 yield keys, width, label, mine, broken, rows
 
+    def _bare(self, level, terminals, skip=None):
+        """``(places, group, cell, node, name)`` of the groups of cells at the nodes of ``terminals`` that hold a cell which must be
+        joined and have no side on a terminal: what they bring to the node passes an edge or a point. ``places`` are their
+        (cell, corner), numbered as the corners of ``cells`` are, and ``group`` their groups; ``cell``, ``node`` and ``name``, of the
+        terminal, are of each group. ``level`` and ``skip`` are those of ``levels`` and ``weight``."""
+        on = {key: np.zeros(self.n, dtype=bool) for key in terminals}
+        for key, nodes in terminals.items():
+            on[key][np.ravel(nodes)] = True
+        # a side between two boundaries that share a node may hold nodes of both
+        taken = np.any(list(on.values()), axis=0) if on else np.zeros(self.n, dtype=bool)
+        ends = taken.copy()
+        if skip is not None:
+            ends[np.asarray(skip, dtype=int)] = False
+        joined, joining = level
+        here = ends.tobytes()
+        name = joined.tobytes(), joining.tobytes(), here
+        if name in self._ends:
+            return self._ends[name]
+        corners, on_side = self.corners, _FACES if self.corners == 4 else _SIDES
+        if here not in self._ends:                          # what the levels share: the cells at the terminals, and their sides
+            rows = np.flatnonzero(ends[self.cells].any(axis=1))
+            place = np.full(len(self.cells), -1)
+            place[rows] = np.arange(len(rows))
+            one, two = (place[f // corners] for f in (self.first, self.second))
+            both = np.flatnonzero((one >= 0) & (two >= 0))
+            one, two = one[both], two[both]
+            left, right = (at[:, None] * corners + on_side[f[both] % corners] for at, f in ((one, self.first), (two, self.second)))
+            alone = np.ones(len(rows) * corners, dtype=bool)
+            for f in (self.first, self.second):
+                at = place[f // corners]
+                alone[(at * corners + f % corners)[at >= 0]] = False
+            sides = np.flatnonzero(alone)
+            held = self.cells[rows[sides // corners]][np.arange(len(sides))[:, None], on_side[sides % corners]]
+            sides = sides[taken[held].all(axis=1)]
+            self._ends[here] = rows, one, two, left, right, (sides // corners)[:, None] * corners + on_side[sides % corners]
+        rows, one, two, left, right, faces = self._ends[here]
+        near = joining[rows]
+        both = near[one] & near[two]
+        label = _joined(len(rows) * corners, left[both], right[both])
+        faced, good = (np.zeros(len(rows) * corners, dtype=bool) for _ in range(2))       # of each group
+        faced[label[faces]] = True
+        must = np.repeat(joined[rows], corners)
+        good[label[must]] = True
+        nodes = self.cells[rows].ravel()
+        slots = np.flatnonzero(ends[nodes] & good[label] & ~faced[label])
+        _, group = np.unique(label[slots], return_inverse=True)
+        mine = np.flatnonzero(must[slots])
+        first = mine[np.unique(group[mine], return_index=True)[1]]                       # a cell of each group that must be joined
+        node = nodes[slots[first]]
+        self._ends[name] = (rows[slots // corners] * corners + slots % corners, group, rows[slots[first] // corners], node,
+                            [next(key for key, of in on.items() if of[v]) for v in node.tolist()])
+        return self._ends[name]
+
     def place(self, key, width, one, other):
         """``(region, region, point)`` of the node or edge ``key`` that the cells ``one`` and ``other`` hold."""
         names = sorted(self.mesh.region_names[int(np.asarray(self.mesh.regions)[t])] for t in (one, other))
@@ -143,9 +203,9 @@ class Contacts:
             self._slopes = cofactors, (np.sign(size) / (6.0 if self.corners == 4 else 2.0))[:, None]
         return self._slopes
 
-    def none(self, conductivity) -> bool:
-        """Whether no conductors of this mesh meet without an area, at these conductivities."""
-        return not any(self.at(*level) for level in self.levels(conductivity))
+    def none(self, conductivity, terminals=None, skip=None) -> bool:
+        """Whether no conductors of this mesh meet without an area, at these conductivities, and none meets one of ``terminals`` so."""
+        return not any(self.at(*level) or len(self._bare(level, terminals or {}, skip)[2]) for level in self.levels(conductivity))
 
     def nodal(self, current_density):
         """(cells, corners) A, or A/m of depth in 2D: what each cell brings to the current balance of each of its corners, sorted
@@ -192,17 +252,19 @@ class Contacts:
         return scale[body]
 
     def weight(self, conductivity, current_density, terminals, *, skip=None, rounds=False):
-        """``(share, region, region, point)`` of the contact that matters most in a solved conduction, or None: the share of a
-        terminal's current (``_scales``) that goes over the contacts of one body. ``current_density`` (cells, dimension) A/m^2, complex
+        """``(share, region, region, point, None)`` of the contact that matters most in a solved conduction, or None: the share of a
+        terminal's current (``_scales``) that goes over the contacts of one body. Where a conductor meets a terminal, and not another
+        conductor, the last is the terminal's name and the regions are both the conductor's. ``current_density`` (cells, dimension) A/m^2, complex
         at one frequency, where a current is the size of its phasor,
         ``terminals`` ``{name: nodes, or faces, of a fixed potential or a given current}``, ``skip`` other nodes where a current
         enters or leaves, ``rounds`` whether currents can go round without a terminal, as those of a temperature difference do.
 
-        At a node that the groups of cells hold apart, what one group brings is the current that went over from the others. A node
-        of a terminal is passed over: its groups take their current from the terminal. Around an edge whose ends are joined some
+        At a node that the groups of cells hold apart, what one group brings is the current that went over from the others. At a node
+        of a terminal the groups take their current from the terminal: one that has a side on it takes it through that, and what
+        another brings went over (``_bare``). Around an edge whose ends are joined some
         other way the balance does not part the groups, and the least that all but one bring to its ends stands for it."""
         levels = self.levels(conductivity)
-        if not any(self.at(*level) for level in levels):
+        if self.none(conductivity, terminals, skip):
             return None
         n, corners = self.n, self.corners
         brought = self.nodal(current_density)
@@ -217,7 +279,13 @@ class Contacts:
             fixed[nodes] = True
         found = None
         for level in levels:
-            over, worst, parted = np.zeros(n), (0.0,), np.zeros(n, dtype=bool)
+            over, worst, parted, end = np.zeros(n), (0.0,), np.zeros(n, dtype=bool), None
+            places, group, cell, node, name = self._bare(level, terminals, skip)
+            if len(cell):
+                crossing = np.abs(_sums(group, brought.ravel()[places], len(cell)))
+                np.add.at(over, node, crossing)
+                k = int(np.argmax(crossing))
+                worst, end = (float(crossing[k]), int(node[k]), corners, int(cell[k]), int(cell[k])), name[k]
             for keys, width, label, mine, broken, rows in self.at(*level):
                 opened = np.unique(keys[mine[broken]])
                 if width == corners:
@@ -252,13 +320,14 @@ class Contacts:
                         sides = sides[np.argsort(-amount[sides], kind="stable")[:2]]
                         worst = (float(crossing[k]), int(chosen[k]), width,
                                  *(int(rows[touched[np.flatnonzero((of == g) & must)[0]] // width]) for g in sides))
+                        end = None
             if not worst[0] > 0:
                 continue
             scale = self._scales(level[0], currents, nodes_of, carried)
             # the contacts of one terminal's circuit together: bodies with one scale
             share = max(float(over[scale == value].sum()) / value for value in np.unique(scale[over > 0]))
             if found is None or share > found[0]:
-                found = (share, *self.place(*worst[1:]))
+                found = (share, *self.place(*worst[1:]), end)
         return found
 
 
@@ -305,7 +374,7 @@ def flag_history(doc, mesh, steps, terminals, **more) -> None:
     contacts, found, least, last = Contacts(mesh), None, np.inf, (None, None)
     for start, end, conductivity, current_density in steps:
         sigma = conductivity()
-        if contacts.none(sigma):
+        if contacts.none(sigma, terminals, more.get("skip")):
             continue
         j = current_density()
         if last[0] is not None and np.array_equal(sigma, last[0]) and np.array_equal(j, last[1]):
@@ -326,13 +395,17 @@ def _tell(doc, found, when="") -> None:
     from physmat.units import Diagnostic
 
     from .diagnostics import report_late
-    _share, one, other, at = found
-    who = f"two parts of the conductor {one}" if one == other else f"the conductors {one} and {other}"
+    _share, one, other, at, end = found
     how = "along an edge or at a point" if len(at) == 3 else "at a point"
     share = "overlap or share a face" if len(at) == 3 else "overlap or share a side"
+    who = f"two parts of the conductor {one}" if one == other else f"the conductors {one} and {other}"
+    what = f"Draw them so that they {share} there, or leave a gap or an insulator between them"
+    if end is not None:
+        who = f"the conductor {one} and the boundary {end}"
+        what = f"Let the boundary take a {'face' if len(at) == 3 else 'side'} of the conductor there, or end before it"
     (name, entry), = doc.si["physics"].items()
     path = f"physics.{name}" + (".prescribed_electric_potential" if entry.get("prescribed_electric_potential") else "")
     report_late(doc, Diagnostic(CODE, path, (
         f"{who} meet only {how} near ({', '.join(f'{float(v):.4g}' for v in at)}) m. Such a contact has no "
         "area for a current to pass, and what the elements let through there depends on the mesh: do not use the currents and the "
-        f"power of this answer. Draw them so that they {share} there, or leave a gap or an insulator between them{when}")))
+        f"power of this answer. {what}{when}")))

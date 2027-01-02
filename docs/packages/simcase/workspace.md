@@ -672,7 +672,9 @@ Status: in Studio (stage 6a). The [version 10 contract](cad_document_v10.md) add
 
 **A first-order result too stiff on its mesh (contract version 16 section 20).** Linear tetrahedra bend too little on a coarse mesh. When a first-order structural run's own stress shows it (its stress jumps between neighbouring tetrahedra), the record says so (`stiff_cells`) and the result says it above the Bodies table, next to the largest displacements, and not only in Messages. For a part under given loads (forces, pressures, its weight): *First-order elements are too stiff on this mesh, so this result bends too little: body3 really bends about 1.4 times as far (an estimate, from the jumps of the stress between elements). Its bending stresses are usually too low as well. Solve the study with second-order elements, or with a finer mesh.*, and the listed bodies' largest displacement reads *(bends too little)*. The factor is 1 over the record's ratio; on NIST CTC-01 at 40 mm the ratio was 0.72, and second order gave a largest displacement 1.43 times the first-order one (0.7919 against 0.5536 mm). Where a temperature or a prescribed displacement loads the part, the words say only that the elements are too stiff and that stresses and displacements may be off, nothing of a deflection. **Solve at second order** beside them sets the study to second order in one step (one Undo step) while the model's study is still at first order; run it again to see the result. A result without the warning is not thereby accurate: a part 5 to 15 % too stiff may go unreported, and the estimate sees neither a coarse curved face nor a stress peak the mesh misses.
 
-**Conductors that meet without an area ([contract version 17 section 13](cad_document_v17.md#13-conductors-that-meet-without-an-area)).** Two conductors that touch along an edge or at a point only have no area for a current. Where another body fills the space beside them, the elements carry one across all the same, and its size depends on the mesh. When the record says so (`contacts_without_area`), a note under the run names the two bodies and the place: do not use the currents and the heat of that run, and let the two touch over a face or leave a gap between them. A sweep says at how many of its values there is one.
+**Conductors that meet without an area ([contract version 17 section 13](cad_document_v17.md#13-conductors-that-meet-without-an-area)).** Two conductors that touch along an edge or at a point only have no area for a current. Where another body fills the space beside them, the elements carry one across all the same, and its size depends on the mesh. When the record says so (`contacts_without_area`), a note under the run names the two bodies and the place, or the one body that touches an electrode so: do not use the currents and the heat of that run, and let the two touch over a face or leave a gap between them. A sweep says at how many of its values there is one.
+
+**A mesh too coarse for a current ([contract version 17 section 15](cad_document_v17.md#15-a-current-that-the-mesh-does-not-hold-and-an-electrode-at-the-edge-of-a-conductor)).** Where a current turns or crowds faster than the elements can follow, its resistance comes out wrong. When a finished `electric` or `joule` run is more than about 2 % off by estimate, a note under it gives the estimated error, the body and the place, and the mesh size to use there. Give that size to the body or its faces, or to the whole model, and run again. A run opened from a file is judged too, and the saved record stays as it is. A sweep's values and a structure over such a run are not judged: run the point, or a joule study, on its own.
 
 **A largest stress in a nearly flat element (contract version 16 section 22).** A mesh can hold a few almost flat tetrahedra, and the stress in one of them can set a body's largest stress (on a public test part 23.7 MPa, where the sound elements reach 3.0 MPa). When the record says so (`flat_maxima`), a note beside the Bodies table reads, for instance: *The largest von Mises stress of body3, 11.93 MPa, is in a nearly flat element and may not be reliable; other stresses in such elements, principal stresses included, may not be either. Without nearly flat elements its largest value is 4.26 MPa. To check a largest stress, give the faces at that place a smaller mesh size and solve again. A smaller overall size may leave the elements beside a thin wall as they are. At a sharp inner corner the stress keeps growing as the mesh gets finer and has no final value: give the corner its real radius.* The table keeps the largest value and adds the other in brackets. The value without nearly flat elements is not the right value: on finer meshes the largest stress fell below it too, and at a sharp inner corner it may keep growing. Give the faces at that place a smaller size rather than only the whole model: on one part a smaller overall size left the elements beside a thin wall as they were, and the largest stress at a sharp corner seemed to settle while it kept growing with the faces' size. A true largest stress could itself fall in a nearly flat element; that was not seen in six cases. The comparison and a sweep's table call the new summary lines *Largest von Mises without nearly flat elements*.
 
@@ -1541,7 +1543,7 @@ server's check evaluates. The via is square here: *Square via: a box through the
 of `Si`, only because a heat source names a region by its material today (a layer or feature name such
 as `stack.top` is not a region of the heat kind). Its physics is Heat transfer (3D): 300 K on `z0`, a
 heat source of 1e12 W/m³ in `Si (top)` (4 W in all), every other outer face insulated. The source is a test value (it heats the card to
-about 1127 K); the 2 mW hot-spot variant is a later card. Choosing the card adds the 3D model to the tab; the workspace and
+about 1178 K); the 2 mW hot-spot variant is a later card. Choosing the card adds the 3D model to the tab; the workspace and
 multiphysics models stay as they are, and the card of another model returns to it. The 3D model is
 meshed by **Mesh 1** and solved by **Run** (below). A 3D model opened from a session file is headed by
 its card's title, else its document's `name`, else the file's name.
@@ -1650,7 +1652,12 @@ one step inside the bound, up to three steps). The engine's sentence (*cylinder 
 domain.x1 …* or *… touches domain.x1 at one line …*) and its code are under Details, after a first line in the
 page's own words, *Cylinder via in Component 1 crosses the domain side x = 1 m.*, under **For support**: the
 code, the path (*geometry.components.c.features[0]*) and the sentence. A feature's settings have **Move up**, **Move down** (also Alt+Up and Alt+Down on its
-tree row), **Duplicate** and **Delete** (*via deleted; Undo restores it.*); a layers feature also has
+tree row), **Duplicate** and **Delete** (*via deleted; Undo restores it.*). A deleted feature takes, in the same edit, the
+`mesh.controls` entries that select it (by its name or `{"feature": id}`; an entry that selects it with
+others, `{"any": [...]}`, stays for the others), and a component left with only a layers feature loses the others too, as that route takes none; the notice then counts
+them and says why, and one Undo brings back the feature and the entries. A renamed feature's entries follow its new
+name; its boundary names and selections are left as they were. An entry that selects a
+material stays when the last part of that material goes, and the engine refuses it by name; Undo brings the part back. A layers feature also has
 **Add layer** and **Remove layer** (1 to 32 layers). There is no drag. **Form result** lists the
 regions and the selections, and the faces are listed under the view. Each selection also has its own
 row under Form result (*lid* · *1 face*). Its page shows the entry, the faces it names (*1 face: face 5;
@@ -1746,8 +1753,8 @@ in a separate process: the steps (*Forming geometry → Meshing (expected about 
 mesh → Ready*), the elapsed time and *taking longer than the estimate* past twice the estimate. While
 it runs, the button is **Cancel meshing**; a cancel ends the process and keeps nothing (*Meshing
 cancelled; nothing kept.* in Messages). Done, Messages says *Meshed Component 1 in 2.2 s: 1,551
-nodes, 6,774 tetrahedra, 4 regions.* for card 1 as shipped (the time is the job's own; 2.2–2.4 s on a
-cloud container on 2026-12-01) (a kept mesh: *Meshed Component 1 (the kept mesh of this geometry and
+nodes, 6,774 tetrahedra, 4 regions.* for card 1 as shipped before its via mesh control (the time is the job's own; 2.2–2.4 s on a
+cloud container on 2026-12-01; with the control the card meshes to 2,068 nodes and 9,816 tetrahedra) (a kept mesh: *Meshed Component 1 (the kept mesh of this geometry and
 mesh block): …*), the last run's status line is cleared, the page lists the mesh's statistics (headed
 *Kept mesh (before the last change)* once the document's mesh no longer matches them, a refusal
 included), and the view switches to **Mesh view**
@@ -1934,7 +1941,7 @@ When the document equals a kept run's (key order aside, for the same result form
 `thermal-steady3d-run-v1`) the header says *No need to run: Run 1 already has these results.* with
 **Show Run 1**, and Run shows that run instead of computing it again. Right after a run, until the
 next edit, the same place says *Run 1 is up to date with these inputs.* instead. Done, Messages says *Run 1
-complete: maximum 1127.33 K in Si (top). Its results belong to that run; editing the model does not
+complete: maximum 1177.65 K in Si (top). Its results belong to that run; editing the model does not
 change them.*, with the place in the values table's words: a maximum at a node two regions share reads
 *… K at the SiO2 / Si (top) interface.* The dock's Study sequence heading says the state of the model and its last
 run, in the multiphysics model's words: *Nothing is computed until you press Run* only before any run, *Run 1 ·
@@ -1964,9 +1971,9 @@ until it is recomputed. The **Result** view shows the run's
 surface temperature in one saturated map, blue at the minimum through cyan, green, amber and orange to
 red at the maximum, with its colour bar titled *Surface
 temperature* (its range is the surface's, which can be narrower than the whole model's in the table). Its right end reads
-*362.244 K (surface)*, and a line under it says so with the run record's numbers: *Colours span the surface,
-300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.*, naming the region the whole
-model's Tmax is inside, or *Colours span the surface, 300–1127.33 K.* when the whole model's Tmax is the surface maximum
+*362.15 K (surface)*, and a line under it says so with the run record's numbers: *Colours span the surface,
+300–362.15 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.*, naming the region the whole
+model's Tmax is inside, or *Colours span the surface, 300–1177.65 K.* when the whole model's Tmax is the surface maximum
 (to 6 significant digits). A face selected
 there keeps its temperature colours and is outlined in near-black; the geometry and mesh views keep their fill. The toolbar's
 **Section** (x, y or z = a position in the component's unit, shown beside the box; beside **Apply**, **Middle of a layer…**
@@ -2034,10 +2041,10 @@ bar's ends read *−10 K* and *+10 K*. Otherwise it says *The runs have differen
 size 0.12 m). Values are compared; the surface temperature is not compared point by point.* Runs whose
 records keep no surface map say *Recompute to compare the surface.* Everything comes from the two
 records; nothing is computed on the server, and the pair is view state (not in the project file).
-When the two meshes differ, a line above the table says so for the values too: *Different meshes (A: 6,774
-tetrahedra, B: 19,571): the heat-rate rows compare runs on different meshes.* (card 1 at 40 µm, t_ox 10 then
+When the two meshes differ, a line above the table says so for the values too: *Different meshes (A: 9,816
+tetrahedra, B: 22,015): the heat-rate rows compare runs on different meshes.* (card 1 at 40 µm, t_ox 10 then
 5 µm). A run's page says the same of every other kept run whose mesh differs: *Run 1 has a different mesh:
-6,774 tetrahedra (this run 19,571).* When an edit changes Mesh 1's estimate at the same mesh settings (Mesh 1's element size and
+9,816 tetrahedra (this run 22,015).* When an edit changes Mesh 1's estimate at the same mesh settings (Mesh 1's element size and
 each feature's own, as written), its line adds *· changed from 7,900 at the same element size because the
 geometry changed* until the settings or the estimate change again (the estimate gives no breakdown by part,
 so it names no cause beyond the geometry). A feature's own element size is a mesh setting, so changing it

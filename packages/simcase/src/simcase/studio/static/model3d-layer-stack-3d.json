@@ -90,6 +90,12 @@
     }
   },
   "mesh": {
-    "element_size": "40 um"
+    "element_size": "40 um",
+    "controls": [
+      {
+        "select": "via",
+        "element_size": "4 um"
+      }
+    ]
   }
 }
