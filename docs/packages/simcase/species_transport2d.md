@@ -194,7 +194,7 @@ up for it (one element across a channel loses a third). Use a smaller `mesh.elem
 and above 2300 the warning says, at `physics.<name>.flow`, that the real flow is usually turbulent and the species it
 carries may then not be the ones solved: as [`flow.navier_stokes2d`](flow2d.md#reynolds-number-of-a-pipe-or-channel)
 judges it, with the same number. A channel whose fluid gives no density says `"judged": false` and why in `duct_flow`.
-Other shapes are not judged ([what the laminar limit does not judge](flow2d.md#what-the-laminar-limit-does-not-judge)).
+Other shapes are not judged ([what the laminar limit does not judge](flow2d.md#what-the-laminar-limit-does-not-judge)). If the check itself fails, `W-CHECK-FAILED` at the flow block says so and the result stands.
 
 **A `flow.stokes2d` block below 2300 is not judged for its inertia.** `flow.stokes2d` leaves out inertia, and in
 this kind nothing says when that matters: the creeping-flow check that `flow.stokes2d` documents make
