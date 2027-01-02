@@ -3252,7 +3252,9 @@ transfer** opens the shipped chip in a water channel.
   traction or stress-free; its heat condition: a temperature, an inward heat flux, convection or insulated), the heat
   source of each region, the temperature's element order and stabilization, and the element size. The units are the
   reader's (W/(m K); J/(m^3 K); K; W/m^2; W/(m^2 K); W/m^3, and the flow's). The last prescribed velocity cannot be
-  removed, and `interface`, the fluid–solid wall the kind adds, takes no condition.
+  removed, and `interface`, the fluid–solid wall the kind adds, takes no condition. A blank viscosity makes a material
+  a solid, except the only fluid the regions use: the kind needs a fluid region, so the page refuses and names the
+  material (give another region's material a viscosity first).
 - **Run.** The check estimates the triangles (4 A / h²) and the time to mesh and solve (fitted on the chip with one
   thread: 4.4 s at 3,684 triangles, 29 s at 15,886). A mesh above 20,000 triangles is refused after meshing and
   before the solve, at `mesh.element_size`.
