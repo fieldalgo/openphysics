@@ -158,3 +158,29 @@ def test_band_wider_than_the_drop_warns():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         ls.redistance_level_set(fine, level_set=_circle, redistancing="p2_closest")
+
+
+def _rounding_change():
+    mesh = c.crossed_mesh(20, 20, 2.0, 2.0)
+    x, y = ls._Space(mesh).coords.T
+    phi = _circle(x, y)
+    a = 1e-15*0.1
+    with pytest.warns(RuntimeWarning, match="exceeds the inside phase"):
+        base = ls.redistance_level_set(mesh, level_set=phi, redistancing="p2_closest")
+    with pytest.warns(RuntimeWarning, match="exceeds the inside phase"):
+        moved = ls.redistance_level_set(mesh, level_set=phi + a*np.sin(37*x + 11*y), redistancing="p2_closest")
+    return float(np.abs(moved - base).max()), a
+
+
+def test_p2_closest_redistancing_is_continuous_at_the_drop_centre():
+    """Stage 3 amendment 5: a rounding-size change of phi on a small circle (R = 2.5 h at n = 20, so the band 3 eps
+    reaches the centre, where two arcs are equally near) changes the redistanced field by about that size only."""
+    change, a = _rounding_change()
+    assert change <= 1e3*a
+
+
+def test_p2_closest_single_candidate_injection_is_detected(inject):
+    """Amendment 5's injection: with only the nearest segment's start (the rule before it), the same change jumps."""
+    inject["closest_single_candidate"] = True
+    change, a = _rounding_change()
+    assert change > 1e3*a
