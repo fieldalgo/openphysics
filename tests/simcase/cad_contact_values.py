@@ -1700,7 +1700,7 @@ def build():
                                                                                           "tol": {"rel": PATCH}}}},
                                          **statics30("~body3|body6", "body6", 1, c20)}} for order in (1, 2)]
     cases.append({
-        "id": "CT30a", "criteria": [2, 4], "status": "registered",
+        "id": "CT30a", "criteria": [2, 4], "status": "wired",
         "title": "Two blocks meeting on a plane tilted by 20 and 45 degrees, and a wedge in a V-groove: N = P / cos",
         "start": "tilted_20", "steps": steps30,
         "expect_text": (
@@ -1729,7 +1729,7 @@ def build():
                    "expect": {"contacts": {"~inst1:body3|inst1:body6": {
                        "normal_force_n": {"value": 100.0 / c20, "tol": {"rel": PATCH}}}}}} for order in (1, 2)]
     cases.append({
-        "id": "CT30b", "criteria": [1, 2], "status": "registered",
+        "id": "CT30b", "criteria": [1, 2], "status": "wired",
         "title": "CT30a's wedge in its V-groove as one instance of an assembly turned 30 degrees: the same force",
         "parts": {"partdef1": "vee_20_part"}, "steps": vee_steps,
         "expect_text": (
@@ -1756,7 +1756,7 @@ def build():
                                 "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}}
                     for order in (1, 2)]
     cases.append({
-        "id": "CT31", "criteria": [2, 4], "status": "registered",
+        "id": "CT31", "criteria": [2, 4], "status": "wired",
         "title": "Narrow strips and a tip: a pin in a 2 mm deep hole, a whole cone, a pin with a 0.2 mm fillet",
         "start": "shallow_pin", "steps": steps31,
         "expect_text": (
@@ -1786,7 +1786,7 @@ def build():
                                 "reaction_balances_load": {"support": "fixed", "axis": 2, "tol": {"rel": PATCH}}}}
                     for shape in ("straight", "curved")]
     cases.append({
-        "id": "CT32", "criteria": [2, 7], "status": "registered",
+        "id": "CT32", "criteria": [2, 7], "status": "wired",
         "title": "A flat contact with a round edge at order 2, straight and curved: a quarter column and washer",
         "start": "quarter_column", "steps": steps32,
         "expect_text": (
@@ -1808,7 +1808,7 @@ def build():
                    "params": {"reason": "contact_shared_edge", "pair": "~body3|body8", "bodies": ["body8", "body3"],
                               "left_out": ["body16"], "joined": [["body8", "body12"]]}} for order in (1, 2)]
     cases.append({
-        "id": "CT33", "criteria": [5, 8], "status": "registered",
+        "id": "CT33", "criteria": [5, 8], "status": "wired",
         "title": "A contact whose two bodies a left-out body joins across a third: refused with contact_shared_edge",
         "start": "bridged_blocks",
         "steps": [*[material(b, "steel") for b in ("body3", "body8", "body12", "body16")],
