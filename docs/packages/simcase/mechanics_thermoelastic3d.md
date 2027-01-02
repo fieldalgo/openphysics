@@ -92,6 +92,7 @@ refused by name, and so is a mesh of another body than the component's ([what is
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.element_order` | `1` (linear tetrahedra; the default when absent) or `2` (ten-node tetrahedra): [element order](#element-order) |
 | `physics.<name>.preconditioner` | `"diagonal"` (the default when absent) or `"amg"`, for the iterations of both large solves: [large models](mechanics_elasticity3d.md#large-models-and-the-amg-preconditioner) |
+| `physics.<name>.check_resolution` | `true` (default) or `false`: whether the [temperature check](#temperature-check) is made; `false` leaves one `I-HEAT-RESOLUTION-SKIPPED` line |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), likewise; `W-P2-THIN-PLATE`, of [ten-node tetrahedra too long for a thin plate](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), likewise; `W-THERMAL-BUCKLING`, of [a thin part that buckles](#buckling-of-a-thin-part), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 | `mesh.element_type` | `"hexahedron"`: both stages on a grid of [hexahedra](mechanics_elasticity3d.md#hexahedra), of 8 or 27 nodes at `element_order` 1 or 2, which is then required |
@@ -438,6 +439,30 @@ youngs_modulus and the temperatures"), each with `E-DOMAIN` at `physics.<name>`.
 of the heat or elastic solver reaches `run` with `E-CONTRACT` at `physics.<name>` and the solver's own
 sentence: "physics.stress: the steady heat solve failed: heat solve failed the normalized heat balance
 tolerance" (a thermal conductivity of 1e300 W/(m K) on the card), or "… the elastic solve failed: …".
+
+## Temperature check
+
+At `element_order` 1 the steady heat solve gets the checks of [`thermal.steady3d`](thermal_steady3d.md#mesh-check), with the
+same limits and sentences: `W-SOURCE-RESOLUTION` where a heat source bends the temperature within one element,
+`W-CONVECTION-CORNER`, and `W-HEAT-RESOLUTION`, which solves the heat again on the same mesh with quadratic elements and
+compares the highest and lowest temperature of the whole part and of each region. The displacement and stress of the run come
+from that temperature: where it warns, they are off as well, by an amount it does not give. Refine where it says and run again.
+The checks change no array of the result, bit for bit, and the solve time leaves them out.
+
+- `check_resolution: false` turns `W-HEAT-RESOLUTION` off with one `I-HEAT-RESOLUTION-SKIPPED` line. Above 90,000 tetrahedra
+  it leaves `W-CHECK-FAILED`, and a conductivity along material axes is not compared, as in `thermal.steady3d`.
+- Not made at `element_order: 2` (its heat solve is quadratic already), on hexahedra, or where a coupling gives the
+  temperature (the entry that solved it has its checks).
+- Judged on 200 random plates with fins, chips on plates and layer stacks (seed 130, 2027-01-02), against the same document
+  on meshes refined twice and four times: of 73 runs whose temperature was more than 5 % off, 72 now warn (41 by
+  `W-HEAT-RESOLUTION`, 31 by `W-SOURCE-RESOLUTION`); one is missed, a chip whose lowest temperature is 8.3 % of its rise
+  low. None of 45 runs within 2 % gets `W-HEAT-RESOLUTION`; 2 get `W-SOURCE-RESOLUTION`. Result arrays were the same bits
+  in all 200.
+- Of the runs whose displacement or stress was more than 5 % off with no warning of the solid, 15 of 69 had a wrong
+  temperature and now warn; 35 had a right one.
+- The check took a median 13 % of the run, at most 120 MB.
+- The time limit of 1.5 times the run is registered, not met: 1 run of 200, measured under load, took 2.2 times.
+- Timed alone afterwards, that run took 0.22 to 0.39 times.
 
 ## Results
 

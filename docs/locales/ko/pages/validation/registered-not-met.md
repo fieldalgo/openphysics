@@ -4946,6 +4946,10 @@
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
+- **항목** ([온도 검사](../packages/simcase/mechanics_thermoelastic3d.md#온도-검사)): - 실행의 1.5배라는 시간 한계는 등록했으나 미충족입니다. 부하 아래 잰 200건 중 1건이 2.2배였습니다.
+  - **원인:** "부하 아래 잰"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "실행의 1.5배라는 시간 한계는 등록했으나 미충족입니다"
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35
   - **원인:** "meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다"
   - **다음 조치:** "TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다."
