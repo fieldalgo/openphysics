@@ -761,6 +761,13 @@ def fluid_of(doc, region_materials):
                                      {m: v.get("dynamic_viscosity") for m, v in materials.items()})
 
 
+def solved_duct_flow(fluid, mesh, velocities, edges, velocity):
+    """``straight_duct3d.flow_values`` of a solved flow (``edges``, P2 ``velocity``) of ``fluid`` (``fluid_of``, or None) in a
+    straight duct of ``mesh`` with the prescribed ``velocities`` ``{tag: (3,)}``, at its mean speed; else None."""
+    duct = fluid and straight_duct3d.find(mesh, velocities)
+    return duct and straight_duct3d.flow_values(duct, duct.mean_speed(len(mesh.nodes), edges, velocity), *fluid)
+
+
 def prescribed_duct_flow(mesh, velocities, fluid):
     """``straight_duct3d.flow_values`` of the prescribed velocities ``{tag: (3,)}`` on a fluid's mesh, or None."""
     duct = fluid and straight_duct3d.find(mesh, velocities)
@@ -1007,9 +1014,8 @@ class Flow3DRunResult:
     def duct_flow(self):
         """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI of one fluid with a density in one straight
         round or rectangular duct (``straight_duct3d.find``), at the solved mean speed; else None."""
-        fluid = fluid_of(self.doc, self.region_materials)
-        duct = fluid and straight_duct3d.find(self.mesh, document_velocities(self.doc, self.tag_of))
-        return duct and straight_duct3d.flow_values(duct, duct.mean_speed(len(self.mesh.nodes), self.edges, self.velocity), *fluid)
+        return solved_duct_flow(fluid_of(self.doc, self.region_materials), self.mesh,
+                                document_velocities(self.doc, self.tag_of), self.edges, self.velocity)
 
     @functools.cached_property
     def inertia_check(self):

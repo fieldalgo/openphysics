@@ -165,6 +165,17 @@ The coupling is one way: particles do not act on the flow or on each other. The 
 particle lighter than the fluid is refused and one less than ten times as dense is warned about. Not taken: a magnetic
 field, a solved electric field, a body force of the fluid.
 
+**The solved flow is laminar.** In a straight round or rectangular duct its Reynolds number ρ v D_h / μ (the solved
+mean speed) is in the summary's `duct_flow`, and above 2300 `W-LAMINAR-LIMIT` says at the physics entry that the real
+flow is usually turbulent and the particle paths may then not be the ones traced: as
+[`flow.navier_stokes3d`](flow3d.md#reynolds-number-of-a-straight-duct) judges it, with the same number. Other shapes are
+not judged ([what the laminar limit does not judge](flow2d.md#what-the-laminar-limit-does-not-judge)).
+**A `"stokes"` flow is not judged for its inertia**: the creeping-flow check of `flow.stokes3d` documents
+(`W-CREEPING-INERTIA`) would add 3 % to the shipped duct's run and is not made here yet. In the shipped settling duct the
+`"stokes"` and `"navier_stokes"` flows move the beads apart by at most 0.022 mm at its duct Reynolds number of 2, 0.045 mm
+at 10 and 0.078 mm at 30, while a bead travels 3.3, 1.05 and 0.64 mm on average: take `"navier_stokes"` when the duct
+Reynolds number is above a few.
+
 ## `em.rays3d`: the medium
 
 ```json
@@ -266,6 +277,9 @@ Registered before the implementation; `tests/simcase/test_tracing3d.py`.
 | two dielectric layers, E₁ = V/(d₁ + d₂ ε₁/ε₂) | 1e-10 | 1.3e-14 |
 | the arrival table against a recount from the arrays; counts add up to P | exact | exact |
 | refusals, by code and path; sizes refused before meshing | all | all |
+| the laminar limit of a solved flow (2027-01-02, `tests/simcase/test_laminar_limit_carried_flows.py`): the settling duct with its viscosity divided by 1 to 5000 (Re 2 to 10,000), `"stokes"` and `"navier_stokes"`, against the same flow as a `flow.stokes3d` / `flow.navier_stokes3d` document | the same code and Reynolds number; none silent above 2300 | the same, bit for bit; warned at 2400 and above, not at 2300.0 |
+| the same: existing tests and shipped examples; added time | no new warning, arrays bit-identical; below 1 % of the run | 0 new warnings, arrays identical; 2.8 ms of 1.6 s (0.17 %) |
+| the creeping-flow inertia of a `"stokes"` flow, judged as `flow.stokes3d` judges it | added time below 1 % of the run | 50 ms of 1.6 s (3.1 %): **registered, not met**; not shipped (the numbers and codes did equal `flow.stokes3d`'s) |
 
 The glass ball (n = 1.5, radius 5 mm) is reported, without a limit, because its mesh comes from the mesher: 16 rays
 within 2.8 mm of the axis, rms distance from the exact ray in the plane 10 mm behind the centre.

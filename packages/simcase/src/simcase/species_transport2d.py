@@ -728,11 +728,72 @@ class FlowSolve:
     seconds: float
     #: ``flow2d.boundary_values``'s flow of each name whose prescribed velocity has a net flow
     requested_flow: dict = field(default_factory=dict)
+    #: ``flow_duct`` of the finished flow (``flag_flow_limits``)
+    duct: object = None
 
     def prescribed_flow(self) -> dict:
         """``flow2d``'s ``prescribed_flow``: the outward flow rates in m^2/s, requested and solved."""
         actual = self.solved.volumetric_flow_rate_per_depth
         return {tag: {**entry, "actual": float(actual[tag])} for tag, entry in self.requested_flow.items()}
+
+
+def _one_fluid(doc, region_materials):
+    """``(mass density, dynamic viscosity)`` of the one fluid of the flow block, or ``NotJudged``'s reason as a str."""
+    materials = doc.si.get("materials") or {}
+    records = {m: materials.get(m) or {} for m in set(region_materials.values())}
+    if any(r.get("mass_density") is None for r in records.values()):
+        return "the material gives no mass_density"
+    fluids = {(float(r["mass_density"]), float(r["dynamic_viscosity"])) for r in records.values()}
+    return next(iter(fluids)) if len(fluids) == 1 else "there is more than one fluid"
+
+
+def flow_duct(doc, flow, region_materials):
+    """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI of the ``flow`` block's solved flow
+    in a straight channel (``flow2d.duct_of``, planar), ``{"reason": ...}`` when its fluid gives no density or is not
+    one, or None when the mesh is not such a channel. The mean speed is the solved flow rate through an end over the
+    area (Simpson's rule, exact for the P2 velocity)."""
+    from . import flow2d
+    _name, p, path = common.entry(doc)
+    velocities = flow2d.velocities_on(flow.mesh, p["flow"]["prescribed_velocity"], f"{path}.flow.prescribed_velocity")
+    duct = flow2d.duct_of(flow.mesh, velocities, False)
+    if duct is None:
+        return None
+    fluid = _one_fluid(doc, region_materials)
+    if isinstance(fluid, str):
+        return {"reason": fluid}
+    shape, diameter, area, inflow = duct
+    nodes = np.asarray(flow.mesh.nodes, dtype=float)
+    velocity = np.asarray(flow.solved.velocity, dtype=float)
+    a, b = nodes[inflow[:, 0]], nodes[inflow[:, 1]]
+    along = int(np.argmax(np.abs(a - b).max(axis=0)))
+    edges = np.sort(np.asarray(flow.solved.edges, dtype=np.int64), axis=1)
+    keys = edges[:, 0] * len(nodes) + edges[:, 1]                  # each edge once: its midpoint's P2 index
+    order = np.argsort(keys)
+    wanted = np.sort(np.asarray(inflow, dtype=np.int64), axis=1)
+    at = order[np.searchsorted(keys[order], wanted[:, 0] * len(nodes) + wanted[:, 1])]
+    points = np.stack([inflow[:, 0], len(nodes) + at, inflow[:, 1]])
+    u = velocity[points, 1 - along]
+    speed = abs(float(np.sum(np.abs(a - b)[:, along] * (u[0] + 4.0 * u[1] + u[2]) / 6.0))) / area
+    density, viscosity = fluid
+    return {"shape": shape, "hydraulic_diameter": diameter, "mean_speed": speed,
+            "reynolds_number": density * speed * diameter / viscosity}
+
+
+def flag_flow_limits(doc, flow, region_materials):
+    """``W-LAMINAR-LIMIT`` of the ``flow`` block at ``physics.<name>.flow``, once; nothing is refused. Kept on ``flow``
+    for the summary. (The creeping-flow inertia of a Stokes block is not judged yet: that check would add 4 % to the
+    shipped channel's run, above the 1 % it may cost.)"""
+    from . import flow2d
+    _name, p, path = common.entry(doc)
+    flow.duct = flow_duct(doc, flow, region_materials)
+    duct = flow.duct
+    if duct is not None and "reason" not in duct and duct["reynolds_number"] > flow2d.LAMINAR_LIMIT:
+        _note(doc, "W-LAMINAR-LIMIT", f"{path}.flow", (
+            f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean speed "
+            f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m), above "
+            f"{flow2d.LAMINAR_LIMIT:g}, where the real flow is usually turbulent, and there is no turbulence model "
+            "here: the laminar flow solved here, and the species it carries, may not be the real ones (a turbulent "
+            "flow mixes faster across the channel)"))
 
 
 def flow_arguments(doc, mesh, region_materials):
@@ -819,6 +880,7 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose, progress=None):
                                          flow2d.velocities_on(mesh, p["flow"]["prescribed_velocity"], at), at, mesh)
         if note is not None and note not in list(doc.diagnostics):
             doc.diagnostics.append(note)
+        flag_flow_limits(doc, flow, region_materials)
     kwargs = solver_arguments(doc, mesh)
     transient = doc.si["study"].get("type") == "transient"
     if flow is not None:
@@ -1184,6 +1246,9 @@ class SpeciesRunResult:
                "divergence_term_share": r["divergence_term_share"],
                "reports": "not gates: the net volume flow and |div u|·h/U measure how far the discrete flow is "
                           "from divergence-free; the balance counts the divergence term, so its closure holds"}
+        if fl.duct is not None:
+            out.update({"duct_flow": {"judged": False, "reason": fl.duct["reason"]}} if "reason" in fl.duct
+                       else flow2d.duct_summary(fl.duct))
         if fl.model == "flow.navier_stokes2d":
             out["newton_residuals"] = [float(v) for v in solved.newton_residuals]
             out["iteration_count"] = int(solved.iteration_count)

@@ -5191,6 +5191,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The step estimates are added without their signs, so the sum can be larger than the error."
   - **Next action:** not documented
   - **Impact:** Species transport documents (`species.transport2d`): not established: "5 of the 72 documents within 1 %"
+- **Item** ([Validation](../packages/simcase/species_transport2d.md#validation)): Id: L1i; Case: The creeping-flow inertia of a `flow.stokes2d` block, judged as `flow.stokes2d` judges it; Gate: added time below 1 % of the run; Measured: 415 ms of 10.3 s (4.0 %): **registered, not met**; not shipped (the numbers and codes did equal `flow.stokes2d`'s)
+  - **Cause:** "415 ms of 10.3 s (4.0 %)"
+  - **Next action:** not documented
+  - **Impact:** Species transport documents (`species.transport2d`): not established: "added time below 1 % of the run"
 - **Item** ([The mesh warnings (2026-12-24)](../packages/simcase/species_transport2d.md#the-mesh-warnings-2026-12-24)): Id: R3; Criterion: solved again with the advised size: the warning gone in 90 %, at most 5 % off in 95 %; First sample (19,286): gone in 752 of 837: not met; 24 above 5 %; After the amendment, new sample (14,092): gone in 631 of 633; none above 5 %: met
   - **Cause:** "the advised size also respects D/u"
   - **Next action:** "The amendment, after the first sample"
@@ -5454,6 +5458,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Thermoelectric coolers and generators on a 3D component: not established: "At most 25 % more time"
+
+### [tracing3d.md](../packages/simcase/tracing3d.md)
+
+- **Item** ([Validation](../packages/simcase/tracing3d.md#validation)): Check: the creeping-flow inertia of a `"stokes"` flow, judged as `flow.stokes3d` judges it; Limit: added time below 1 % of the run; Measured: 50 ms of 1.6 s (3.1 %): **registered, not met**; not shipped (the numbers and codes did equal `flow.stokes3d`'s)
+  - **Cause:** "50 ms of 1.6 s (3.1 %)"
+  - **Next action:** not documented
+  - **Impact:** 3D particle and ray tracing documents (`em.charged_particles3d`, `flow.particles3d`, `em.rays3d`): not established: "added time below 1 % of the run"
 
 ### [transient_buoyant_flow.md](../packages/simcase/transient_buoyant_flow.md)
 
