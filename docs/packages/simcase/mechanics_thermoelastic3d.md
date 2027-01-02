@@ -456,7 +456,7 @@ The checks change no array of the result, bit for bit, and the solve time leaves
 - Judged on 200 random plates with fins, chips on plates and layer stacks (seed 130, 2027-01-02), against the same document
   on meshes refined twice and four times: of 73 runs whose temperature was more than 5 % off, 72 now warn (41 by
   `W-HEAT-RESOLUTION`, 31 by `W-SOURCE-RESOLUTION`); one is missed, a chip whose lowest temperature is 8.3 % of its rise
-  low. None of 45 runs within 2 % gets `W-HEAT-RESOLUTION`; 2 get `W-SOURCE-RESOLUTION`. Result arrays were the same bits
+  low. None of 45 runs within 2 % gets `W-HEAT-RESOLUTION`; `W-SOURCE-RESOLUTION`, which had no criterion, came on 2 of the 45. Result arrays were the same bits
   in all 200.
 - Of the runs whose displacement or stress was more than 5 % off with no warning of the solid, 15 of 69 had a wrong
   temperature and now warn; 35 had a right one.
@@ -737,6 +737,9 @@ The kind's `temperature` port is this input: every document of the kind still sa
 
 ## Limitations
 
+- **A run judged right can still carry `W-SOURCE-RESOLUTION`.** The judging compares each region's highest and lowest
+  temperature only. In one layer stack held below and heated in a thick layer that conducts badly (2027-01-02), every such
+  value was within 0.17 %, while the warning's sentence gave a bend of 20.1 % of the span.
 - P1 (linear) tetrahedra are stiff in bending and lock in thin layers, which the run reports as
   `W-P1-LOCKING` when it [sees it in the stress](../galerkin/stress_recovery.md#in-documents). TS5 still misses the
   strip curvature by 3 % with three to four elements through each layer. Check bending-dominated
