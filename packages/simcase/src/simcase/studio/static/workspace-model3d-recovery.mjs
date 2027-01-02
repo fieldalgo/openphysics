@@ -19,6 +19,7 @@ import {writeModel3dSession,readModel3dSession,isModel3dSession,sessionParts,RUN
  AMODES_RECORD,MAGNETOSTATICS_RECORD,EDDY_RECORD,PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD,EXPLICIT_RECORD,MOVING_RECORD,
  MOISTURE_RECORD,HYGROTHERMAL_RECORD,PRESTRESSED_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD,THERMO_STEADY_RECORD,THERMO_TRANSIENT_RECORD,ROTATING_RECORD} from './workspace-model3d-session.mjs';
 import {recordKind} from './workspace-model3d-cells.mjs';
+import {isModesRecord} from './workspace-cad-modes.mjs';
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
 /** The store keys of the 3D model's recovery records. */
@@ -44,8 +45,9 @@ export function valuesOnlyRecord(record){
  // a CAD steady heat, study (transient heat, electric, Joule) or structural run (order 1 or 2): its values without
  // the field and surface, its own and those of the other meshes of a run on several meshes (version 15 section 10),
  // and analysis_adapter 3, which only a record holding its split surface writes, back to 2
- // (and a buckling run, version 17 section 17.7: its factors and prestress values without its shapes and maps)
- if(isCadHeatType(record?.result)||isCadStudyType(record?.result)||isCadStructureType(record?.result)||record?.result==='cad-buckling-v1'){
+ // (and a natural-frequency run, version 17 section 4, and a buckling run, section 17.7: their values without their
+ // shapes and maps)
+ if(isCadHeatType(record?.result)||isCadStudyType(record?.result)||isCadStructureType(record?.result)||isModesRecord(record)||record?.result==='cad-buckling-v1'){
   const {field,surface,...summary}=record,out={...summary,maps:'not kept'};
   if(Array.isArray(out.meshes))out.meshes=out.meshes.map(m=>{const {field:f,surface:x,...rest}=m??{};return rest;});
   if(out.versions?.analysis_adapter===3)out.versions={...out.versions,analysis_adapter:2};
