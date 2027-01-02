@@ -280,9 +280,17 @@ Two formulations:
   is fixed in each group of conductors and the walls they touch. Two separate walls give the steady force of the
   ω → 0 limit. Without motion it gives magnetostatics with idle conductors.
 
-Both systems are not symmetric and are solved directly by SuperLU with the COLAMD ordering (`solver="hx-pcg"` is
+Both systems are not symmetric and are solved directly by SuperLU (`solver="hx-pcg"` is
 refused with motion; a voltage-driven conductor at ω = 0 is refused). A zero velocity is no motion: the bytes of the
-result are those without `motion`.
+result are those without `motion`. At ω > 0, at ω = 0 without motion, and with motion on a small, thin or slender mesh, the unknowns are in the COLAMD order.
+
+At ω = 0 with motion a larger mesh is factored in the nested-dissection order of its points, with diagonal pivots preferred and one
+step of iterative refinement in every solve. On 18 systems of 5,928 to 79,989 unknowns (plates, discs, spheres, a bar; Pe from 0.01 to 250)
+this took 0.04 to 0.38 of COLAMD's time on those above one second, and 0.15 to 0.57 of its entries, but 0.77 and 0.84 on two spheres
+turning at 800 and 3000 rad/s. The fields of the two agree to 1e-9 of their largest value, and to 3e-11 but for those two spheres. The net force of a body that symmetry
+leaves almost without one is rounding in both, and there the two differ by up to 1e-5 of that small force. When the factor fails its
+checks, the COLAMD order follows, and the solve takes both times: of two systems far past any use of this page (a bar at
+2,000 m/s, Pe 117, and a plate at 20,000 m/s, Pe 63) the first took 1.7 times as long as before, the second 1.4 times.
 
 **The magnetic Péclet number** Pe = μσ|v|h/2, h the element's extent along v, sets what a Galerkin solution of the
 advection can resolve. **Above Pe = 1 the solve is refused** (the error names the largest Pe, how many elements exceed
