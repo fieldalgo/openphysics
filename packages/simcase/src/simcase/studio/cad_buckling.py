@@ -59,11 +59,20 @@ def displacement_refusal(model, study):
                              "force or a pressure.", conditions=held)
 
 
+def _loads(c):
+    """Whether condition ``c`` is a load with a value other than 0 (a pressure's ``pa``, a force's components)."""
+    if c.get("kind") == "pressure":
+        return float(c.get("pa", 0.0)) != 0.0
+    if c.get("kind") == "force":
+        return any(float(c.get(k) or 0.0) != 0.0 for k in ("fx", "fy", "fz"))
+    return False
+
+
 def no_load_refusal(model, study):
-    """``buckling_no_load`` before meshing: no pressure or force among the conditions that take part, and no
-    acceleration."""
+    """``buckling_no_load`` before meshing: no pressure or force of a value other than 0 among the conditions that take
+    part, and no acceleration (a zero vector is none)."""
     from .cad_structure import _structural, acceleration
-    if acceleration(study) is not None or any(c.get("kind") in LOADS for c in _structural(model)):
+    if acceleration(study) is not None or any(_loads(c) for c in _structural(model)):
         return None
     return structure_refusal("buckling_no_load", "A buckling study needs a load to multiply: add a pressure, a force or "
                              "an acceleration on the solved bodies.")

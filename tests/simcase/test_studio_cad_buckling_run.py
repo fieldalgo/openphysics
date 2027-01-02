@@ -323,3 +323,8 @@ def test_a_young_modulus_table_is_refused_as_section_17_3_says():
     doc["materials"][0]["young_modulus"] = {"kelvin": [293.15, 500.0], "values": [2e11, 1.8e11]}
     refusal = checked_of(doc)["refusal"]
     assert (refusal["code"], refusal["params"]["reason"]) == ("CAD_MATERIAL_RANGE", "no_temperature"), refusal
+
+
+def test_a_load_of_zero_is_no_load_before_meshing():
+    refusal = checked_of(document(pressure_pa=0.0))["refusal"]
+    assert refusal["params"] == {"reason": "buckling_no_load"}, refusal
