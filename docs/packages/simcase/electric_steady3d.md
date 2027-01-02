@@ -219,6 +219,9 @@ between them. The answer itself is what it was without the warning.
   At a node, what the tetrahedra of one side bring to the current balance is what came over from the other. Insulators that touch
   along an edge in a void pass 1e-12 of it, and two conductors at the same potentials nothing. On a bar with pads, a dead strip or a
   block along its edge, the bar's current was 0.2 to 0.3 % off at a share of 0.7 %, and 0.2 to 3 % off at 4 to 7 %.
+- A terminal counts too. Where a conductor touches its end along an edge or at a point only, and the terminal's own face there is on
+  something that conducts more than 20 times less, the elements let the conductor draw from it. What it draws is told as what goes over
+  a contact is, with the conductor and the boundary: let the boundary take a face of the conductor there, or end before it.
 - The measure is the smallest such terminal current, so a small circuit beside a large one counts by its own. A terminal with less
   than a millionth of the largest current is no measure: a contact in such a circuit can go unsaid.
 - The factor of 20 comes from a case with an exact answer: two squares of a checkerboard between two electrodes conduct √(σ₁σ₂) times
