@@ -6,8 +6,13 @@
 
 The documents of [`examples/simcase`](../../../examples/simcase) run on meshes chosen for a short run. On 2027-01-02 they were solved again with
 elements half as long (two thirds in 3D), with half the time step and, where the type offers it, with second-order elements. The values a run
-prints, and its largest and smallest values, were then compared. **Most examples stay within 5 %.** This page lists the others. Either the
-value has no limit, or a mesh that gets it right takes more than twice the time.
+prints, and its largest and smallest values, were then compared. **Most examples stay within 5 %.** This page lists the values that were found
+to be further off. Either the value has no limit, or a mesh that gets it right takes more than twice the time.
+
+The search has limits. A value that closes in only in step with the element size, such as a stress read at the middle of a triangle, moves by 4 % when
+it is still 8 % off; such values were solved on a third mesh. The fields of the result files were not compared, only what the run prints and the
+summary: the largest stress in the files of `transient_plate` and `harmonic_plate`, for example, rises by half at the clamped edge. Another value can
+be off without standing here. Before you rely on one, solve on two meshes.
 
 Not solved finer, because the finer model needs more memory or time than the test machine had (15 GB, 25 minutes):
 `moving_conductor3d_falling_magnet`, `moving_conductor3d_rotating_sphere`, `moving_conductor3d_plate_under_coil`, `published_taylor_cylinder`,
@@ -33,11 +38,14 @@ it says how small the elements are, not how strong the part is. Read the value o
 | `coupled_heated_tube` | largest stress, at the held end | 41, 49, 52 MPa | the stress away from the ends, [read by a fit](coupled_problems.md) |
 | `cyclic_fan_blade_force` | largest stress, at the foot of the blade | 30, 42, 43, 52 MPa | the displacement (below), the stress along the blade |
 | `bolted_plates` | largest stress; largest normal stress of a joint | 726, 819, 789 MPa; under the head −9, −27, −45 MPa | the bolt force and the forces of the joints |
+| `multiphysics_cold_plate3d`, `multiphysics_cooled_busbar3d`, `multiphysics_cooled_busbar_feedback3d` | rise of the metal, which is warm right up to the inlet | 38.2, 37.1; 35.8, 34.7; 76.5, 74.6 K | with an empty channel before the plate the rise has a limit, within 3 % of the first value where it was computed |
 | `hygrothermal_strip3d` | largest stress, at the edge of the interface | 42, 52 MPa | the bending |
 | `random_vibration_cantilever` | largest RMS stress, at the clamped edge | 2.06, 2.27 MPa | the RMS displacement and acceleration |
 | `response_spectrum_cantilever` | largest stress across the beam, at the clamped edge | yy 0.64, 0.70; xy 0.31, 0.40 MPa on four fifths of the size | the displacement, the base shear |
 | `published_absorbing_channel` | largest pressure | 0.45, 0.63 Pa | the concentrations, the flow rate |
-| `plasticity_load_cases` | largest equivalent plastic strain, at the clamped edge | 0.0039, 0.0045, 0.0050 | the displacement, the force |
+| `plasticity_load_cases` | largest equivalent plastic strain, at the clamped edge | 0.0039, 0.0045, 0.0053 | the displacement, the force |
+| `two_blocks_sliding` | largest stress of the lower block, at the edge of the upper one | 9.9, 12.3, 14.7 MPa | the force (below) |
+| `verification_plate_lens` | largest field, at the edges of the plates | 0.44, 0.45, 0.61 MV/m | the focus and the paths, which are compared with a published value |
 | `sliding_block_on_plane` | largest contact pressure and stress, at the edge of the block | 3.0, 4.0, 5.4 and 1.6, 1.9, 2.1 MPa | the force, the pressure under the middle |
 | `explicit_bar_impact`, `explicit_taylor_bar` | peaks of the velocity and of the contact force | 2.2, 2.9, 3.7 m/s; 32, 52 kN with half the output step | the averaged force, the duration, the final shape |
 
@@ -68,6 +76,18 @@ totals do not. So do the flow rates of the first steps of `porous_terzaghi_colum
 | `finite_plasticity_cavity_block` | largest equivalent plastic strain, at the cavity | 0.075 | 0.082 on two thirds of the size | a mesh that gets closer takes several times as long; the displacement is right |
 | `compressible_conical_nozzle` | lowest pressure and density | 37.9 kPa; 0.92 kg/m³ | 34.6 kPa; 0.86 kg/m³ on half the size | the finer mesh takes several times as long; the highest pressure and Mach number are right |
 | `richards_dam_rain` | rain taken in by the slope | 2.11 L/m | 1.99 L/m with half the time step | the run says that it does not judge its steps and mesh; the outflow changes by 0.2 % |
+| `plate_mindlin_square` | largest von Mises stress | 25.1 MPa | about 27.4 MPa: 26.2 and 26.8 MPa on 2 and 4 times the cells | read at the middle of the triangles beside the clamped edge |
+| `shell_scordelis_lo_roof` | largest von Mises stress | 344 kPa | about 365 kPa: 351 and 357 kPa on 1.5 and 2.5 times the cells | the same |
+| `shell_cross_ply_panel` | moments of the supports | 4.02 N m | about 3.8 N m: 3.94 and 3.87 N m on 1.5 and 2.5 times the cells | the deflection is right |
+| `em_electrostatics3d_spherical_capacitor` | largest field | 365 V/m | 400 V/m, closed form; 377 and 382 V/m on 2/3 and half the size | the field is constant in a tetrahedron, and the largest one stands at the inner sphere. The capacitance is right |
+| `two_blocks_sliding` | contact force | 1196 N | below 1112 N: 1136 and 1112 N on 2/3 and half the size | a finer mesh takes several times as long |
+| `thin_film_journal_bearing` | flow out at `right` | 0.67 cm³/s | below 0.60 cm³/s: 0.65 and 0.60 on half and a quarter of the size, still falling | the load and the pressure are right |
+| `published_journal_bearing` | flow out at the ends | 2.50 cm³/s | about 2.65 cm³/s: 2.57 and 2.61 on half and a quarter of the size | the pressure, the force and the friction are right on this mesh |
+| `cohesive3d_end_loaded_split` | growth of the crack along one side | 3.68 mm | 3.50 to 3.58 mm on finer meshes | it moves by whole elements |
+| `buoyant_cube3d` | Nusselt number | 1.96 | about 2.1: 2.04 and 2.05 on finer meshes | the page on the type says that 6 mm is coarse; the run warns |
+| `conjugate_block_duct3d` | mean rise of the block; its heat transfer coefficient | 16.1 K; 2440 W/(m² K) | above 16.9 K; below 2330: 16.6 and 16.9 K, 2370 and 2330 on 2/3 and half the size, still moving | a finer mesh takes several times as long. The document accepts the warnings about its mesh |
+| `published_felix_brick` | largest voltage of the coil | 0.430 V | about 0.46 V: 0.442 and 0.448 V on 2/3 and half the size | the peak of the current, which is compared, is right; the run warns about the coil's mesh |
+| `thermoviscous_resonator` | heat lost to conduction at the seventh frequency | 25 µW/m | 23 µW/m on a quarter of the size | the layers at the walls; the total loss is within 5 % |
 | `contact_sphere_on_block` | force; largest contact pressure | 10 % above Hertz; 1.8 times Hertz's | [Hertz's formula](mechanics_contact3d.md) | 2.8 elements to the edge of the contact. The document accepts the warning with these amounts |
 | `multiphysics_coolant_pressure3d` | lift of the cover | 0.328 µm | 0.40 µm by beam theory; 0.366 µm on two thirds of the size | linear tetrahedra, four through the cover. The document accepts the warning with the amount |
 | `buoyant_double_glazing3d` | largest speed | 31.2 mm/s | 33.1 mm/s on two thirds of the size, still rising | the run warns that the layers at the walls are coarse (`W-THERMAL-LAYER`) |
@@ -98,7 +118,7 @@ about 1945 Hz on fine meshes. `bonded_heater_3d.py` and `elastic_interface_heate
 | `motor_bracket_modes` | first frequency | 593.8 Hz | 464.8 Hz | 410 Hz | 0.69, 1.3 s |
 | `piezoelectric_bimorph` | largest displacement | 4.54 µm | 6.87 µm | 6.9 µm: 0.5 mm ten-node tetrahedra | 0.6, 0.9 s |
 | `transient_eddy_capacitor_discharge` | largest loss | 202 W | 191 W | 187 W: 0.17 mm in the plate, 0.4 mm in the coil and the air | 3.7, 2.4 s |
-| `prestressed_harmonic_tension_bar` | amplitude at the two frequencies beside the resonance | 69.3 and 56.4 µm at 1300 and 1350 Hz (76.5 and 52.3 µm on 2.5 mm elements) | 22.7 and 20.1 µm at 1250 and 1400 Hz | 23.7 and 19.4 µm: 3.3 and 2.5 mm elements, continued to size 0 | 2.7, 2.7 s |
+| `prestressed_harmonic_tension_bar` | amplitude at the two frequencies beside the resonance | 69.3 and 56.4 µm at 1300 and 1350 Hz (76.5 and 52.3 µm on 2.5 mm elements) | 22.7 and 20.1 µm at 1250 and 1400 Hz | 23.4 and 19.6 µm: 2.5 mm elements, and the same from an independent solution | 2.7, 2.7 s |
 | `cohesive_double_cantilever_beam` | growth of the crack | 2.97 mm | 2.73 mm | 2.70 mm: 0.125 mm elements | 1.7, 2.9 s |
 | `cantilever_frequency_response_3d.py` | static amplitude; first mode | 2.86 µm; 719.9 Hz | 3.19 µm; 681.1 Hz | 3.19 µm; 681.0 Hz: 1,296 ten-node tetrahedra | 4.8, 1.0 s |
 | `cantilever_random_vibration_3d.py` | tip motion; first mode | 16.2 µm; 752 Hz | 19.4 µm; 688 Hz | 686.8 Hz: 1,296 ten-node tetrahedra | 0.6, 0.6 s |
