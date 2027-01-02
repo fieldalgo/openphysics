@@ -489,6 +489,13 @@ hold a group.
   11.9). The block beside one wall gives one entry, the translation away from the wall, with `one_way` true.
 - **The same answer where it was held.** Where every group is held by its own supports, the displacement and the
   pressure are those of a solve that counts only the supports, up to rounding.
+- **A vertex held on both sides.** A contact vertex whose three components and those of its twin on the other side are
+  all held to the same displacement can neither open nor close: it is left out of the contact, with no pressure, and
+  the supports' reactions take its force; its weighted gap is not checked (section 11.8). Left in, its pressure was not
+  decided by the solve and the active set cycled: a tube pressed into a ring from inside, both held at the same end,
+  was refused `contact_settle` at order 1 from h 1.5 mm down, and now settles in 2 to 5 sets at h 1 to 3 mm, its normal
+  force at order 1 (75.6 to 78.1 N) nearer order 2's (78.9 to 79.7 N) than before (85.3 N at h 2 mm). A vertex held on
+  its two sides to different displacements stays in, as before, and such a run is refused `contact_settle`.
 
 ### 11.7 Element order
 

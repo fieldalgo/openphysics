@@ -66,7 +66,8 @@ result.contact[0].normal_force          # N
   sets tried). A solve that ends in time is the same, to the bit, as without it.
 - `normals`: `None` or one entry per pair, `None` or `callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3)`. It
   gives the outward unit normal of the slave's surface, for instance a CAD face's own, at the quadrature points of the
-  contact triangles. `None` takes the facet's normal. Each normal must be a unit vector within 1e-6 and point out of the
+  contact triangles. `None` takes the facet's normal. A slave vertex whose three components and its master twin's are all prescribed to the
+  same values is left out of the contact (the result's `held`), with no pressure: its force is in the reactions. Each normal must be a unit vector within 1e-6 and point out of the
   slave body on the whole: for each pair, the normals times the faces' normals weighed by the area must sum to more
   than 0, else the call is refused. It is not checked at each point: a sliver triangle turned past a right angle from
   the surface, as near a cone's apex, keeps the surface's normal, which is right there. A callable with a true `takes_faces` attribute is also given `faces=` (Q,): each

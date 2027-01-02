@@ -441,7 +441,8 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
             raise refused from None
         except ContactConvergenceError as exc:
             refused = ContactRefused(str(exc), "settle")
-            refused.iterations = len(exc.history) if getattr(exc, "history", None) else None
+            history = getattr(exc, "active_set_history", None)       # galerkin's name for the sets tried
+            refused.iterations = len(history) if history else None
             raise refused from None
     # outside the recording block: a warning passed on there would be recorded again, and the loop never end
     codes = {CoarseContactWarning: "W-CONTACT-COARSE", ContactPressureWarning: "W-CONTACT-PRESSURE",
@@ -464,7 +465,7 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
     for (a, b), c in zip(pairs, result.contact):
         slave = glob[owner_of[a]][c.nodes]
         per_pair.append(dict(nodes=slave, pressure=np.asarray(c.contact_pressure), gap=np.asarray(c.gap),
-                             weighted_gap=np.asarray(c.weighted_gap),
+                             weighted_gap=np.asarray(c.weighted_gap), held=np.asarray(c.held, dtype=bool),
                              pressing=np.asarray(c.pressing), touching=np.asarray(c.touching),
                              force=np.asarray(c.contact_force), normal_force=float(c.normal_force),
                              area=float(c.contact_area), paired_area=float(c.paired_area),

@@ -1229,3 +1229,22 @@ def test_a_worker_surface_pointing_into_its_body_is_refused_as_an_internal_error
     assert out.get("code") == "CAD_STRUCTURE", out
     assert out["params"] == dict(reason="internal", pair="~body3|body8"), out["params"]
     assert "points into its body" in out["refused"]
+
+
+def test_a_contact_held_into_itself_is_refused_with_the_sets_it_tried(native):
+    """Sections 11.5 and 11.9: two blocks in contact, the lower held at its side x = 0 and its bottom, the upper's side
+    x = 0 pushed 1 um down, so the vertices of the pair on that edge are held on both sides to displacements that push
+    the two into each other; the contact cannot hold that, and the run is refused contact_settle with the number of
+    active sets it tried (galerkin's active_set_history; it was always null)."""
+    import cad_contact_shapes as shapes
+    import cad_enclosure_docs as D
+    cmds = [D.rect("s1", "XY", 0, 0, 10, 10, "a"), D.ext("e2", "s1", "body3", "new", 5),
+            D.rect("s3", "wp1", 0, 0, 10, 10, "b"), D.ext("e4", "s3", "body8", "new", 5)]
+    doc, table = shapes._replayed(cmds, [D.wp(1, 5)])
+    find = shapes._finder(table)
+    conds = [dict(kind="fixed", faces=find("body3", axis=0, value=0.0) + find("body3", axis=2, value=0.0)),
+             dict(kind="displacement", dx=0, dy=0, dz=-0.001, faces=find("body8", axis=0, value=0.0))]
+    out = cad_study.run(shapes._with(doc, conds, 1), shapes.STUDY, 2.5, jobs=Jobs(), reuse=False)
+    assert out.get("code") == "CAD_STRUCTURE", out
+    assert out["params"]["reason"] == "contact_settle" and isinstance(out["params"]["iterations"], int), out["params"]
+    assert out["params"]["iterations"] >= 1

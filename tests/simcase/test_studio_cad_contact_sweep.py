@@ -198,3 +198,16 @@ def test_a_slender_cone_balances_its_load_through_its_normal_force(native, shape
     if given == "load":
         applied = -sum(v[1] for v in values["loads_n"].values())
         assert abs(along - applied) <= 1e-9 * applied, (along, applied)
+
+
+@pytest.mark.parametrize("h", [1.5, 1.25, 1.0])
+def test_a_tube_pressed_into_a_ring_held_at_the_same_end_settles(native, h):
+    """Section 11.5: a tube pressed into a ring from inside, both held at y = 0, where the contact's bottom row has both
+    sides held: those vertices can neither open nor close, and left in the active set their undetermined pressure
+    made the set cycle at order 1 (refused contact_settle at h 1.5, 1.25 and 1 mm). Left out, the run settles, the
+    held rows' force in the supports' reactions."""
+    doc, _ = shapes.tube_in_ring(1)
+    out = cad_study.run(doc, shapes.STUDY, h, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), {k: out.get(k) for k in ("code", "params", "refused")}
+    c = out["record"]["values"]["contacts"]["~body3|body8"]
+    assert c["normal_force_n"] > 0 and c["iterations"] <= 20, c

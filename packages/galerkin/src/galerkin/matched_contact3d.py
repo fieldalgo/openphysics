@@ -143,7 +143,9 @@ class MatchedContactSurface3DResult(ResultSurface):
     positive); ``weighted_gap`` g_i (m^3) and ``gap`` = g_i / integral of psi_i (m), after deformation; ``pressing`` and
     ``touching`` (bool per vertex, see ``TOUCH`` and ``PRESS``); ``contact_force`` (3,) N: the force the slave body
     receives, - integral of p n; ``normal_force`` the integral of p (N); ``contact_area`` the slave area where the linear
-    pressure is positive (m^2); ``paired_area`` the area of the pair's faces (m^2).
+    pressure is positive (m^2); ``paired_area`` the area of the pair's faces (m^2); ``held`` (bool per vertex) the
+    vertices held to the same prescribed displacement on both sides, left out of the contact (no pressure; the
+    supports' reactions take their force), whose weighted gap the solve does not hold.
     """
     UNITS = MappingProxyType({"coordinates": "m", "contact_pressure": "Pa", "weighted_gap": "m^3", "gap": "m",
                               "contact_force": "N", "normal_force": "N", "contact_area": "m^2", "paired_area": "m^2"})
@@ -160,6 +162,7 @@ class MatchedContactSurface3DResult(ResultSurface):
     normal_force: float
     contact_area: float
     paired_area: float
+    held: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -561,10 +564,11 @@ class _Saddle:
     within ``TOLERANCE`` of the largest of the load and G^T p and the set's gaps within ``TOLERANCE`` of the largest
     displacement. Each MINRES step is one cycle."""
 
-    def __init__(self, K, G, w, free, r, held, coordinates, interpolation, clock):
+    def __init__(self, K, G, w, free, r, held, coordinates, interpolation, clock, pinned=None):
         self.K, self.G, self.w, self.free, self.r = K, G, w, free, r
         self.Gf = G[:, free].tocsr()
         self.held, self.coordinates, self.interpolation, self.clock = held, coordinates, interpolation, clock
+        self.pinned = pinned
 
     def _system(self, rows):
         from . import _amg
@@ -606,6 +610,8 @@ class _Saddle:
     def solve(self, f, u, history, limit):
         right, gap0 = (f - self.K @ u)[self.free], self.G @ u
         able = np.asarray(abs(self.Gf).sum(axis=1)).ravel() > 1e-9 * self.w
+        if self.pinned is not None:
+            able &= ~self.pinned
         on, w, r = np.flatnonzero(able), self.w, self.r
         active = np.ones(len(on), bool)
         x, p = np.zeros(len(self.free)), np.zeros(len(w))
@@ -713,14 +719,32 @@ class _Clock:
                 inner_solves=self.solves, inner_iterations=done, set_size=self.set_size)
 
 
+def _pinned(pairs, offsets, fixed, values):
+    """(rows,) bool over the pairs' vertices in order: a slave vertex whose three components and its master twin's are
+    all prescribed to the same values, so that the pair can neither open nor close there; its pressure is not
+    decided by the solve, and left in the active set it made the set cycle. It is kept out of the contact, and the
+    supports' reactions take its force. A vertex prescribed to different values on its two sides stays in."""
+    held = dict(zip(fixed.tolist(), values.tolist()))
+    out = []
+    for pr in pairs:
+        for node, twin in zip(pr["nodes"].tolist(), pr["twin"].tolist()):
+            mine = [held.get(offsets[pr["slave"]] + 3 * node + c) for c in range(3)]
+            theirs = [held.get(offsets[pr["master"]] + 3 * twin + c) for c in range(3)]
+            out.append(None not in mine and None not in theirs and all(
+                abs(a - b) <= 1e-12 * max(abs(a), abs(b), 1e-300) for a, b in zip(mine, theirs)))
+    return np.array(out, dtype=bool)
+
+
 class _Once:
     """One Cholesky factor of K + r G^T W^-1 G for every active set; the pressures by GMRES."""
 
-    def __init__(self, K, G, w, free, points, groups, weight=1.0, clock=None):
+    def __init__(self, K, G, w, free, points, groups, weight=1.0, clock=None, pinned=None):
         self.free, self.K, self.G, self.w = free, K, G, w
         self.clock = clock if clock is not None else _Clock(time.monotonic(), None)
         self.Gf = G[:, free].tocsr()
         self.able = np.asarray(abs(self.Gf).sum(axis=1)).ravel() > 1e-9 * w
+        if pinned is not None:
+            self.able &= ~pinned
         Kf = K[free][:, free]
         on = self.Gf[self.able]
         self.r = _weight(K, G, w, free, weight)
@@ -884,10 +908,11 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
             iterative = (held_mask, points, _interpolation(systems, offsets))
     clock = _Clock(start, duration)
     weight = CONTACT_HELD_WEIGHT if held_by_contact else 1.0
+    pinned = _pinned(pairs, offsets, fixed, values)
     if iterative is None:
-        once = _Once(K, G, w, free_dofs, points[free_dofs // 3], group[free_dofs // 3], weight, clock)
+        once = _Once(K, G, w, free_dofs, points[free_dofs // 3], group[free_dofs // 3], weight, clock, pinned)
     else:
-        once = _Saddle(K, G, w, free_dofs, _weight(K, G, w, free_dofs, weight), *iterative, clock)
+        once = _Saddle(K, G, w, free_dofs, _weight(K, G, w, free_dofs, weight), *iterative, clock, pinned)
     u = np.zeros(offsets[-1])
     u[fixed] = values
     history, rows = [], np.concatenate([[0], np.cumsum([len(pr["nodes"]) for pr in pairs])])
@@ -945,7 +970,7 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
             weighted_gap=gi.copy(), gap=gi / wi, pressing=pressing[rows_i].copy(), touching=touching[rows_i].copy(),
             contact_force=force, normal_force=float(wi @ pi),
             contact_area=float(sum(_positive_area(c, a) for c, a in zip(corner, pr["area"]))),
-            paired_area=float(pr["area"].sum())))
+            paired_area=float(pr["area"].sum()), held=pinned[rows_i].copy()))
         # the size of the pressing patch against its elements, by the rules of galerkin.contact3d
         # (at second order on the vertices: the corners of the faces and tetrahedra)
         moved = [(systems[b]["x"] + out["displacement"][b], np.asarray(systems[b]["mesh"].tets)[:, :4], tri)

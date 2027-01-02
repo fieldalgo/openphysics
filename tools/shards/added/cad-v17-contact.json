@@ -6,7 +6,7 @@
  },
  "durations": {
   "seconds": {
-   "tests/simcase/test_studio_cad_v17_contact.py": 30.0
+   "tests/simcase/test_studio_cad_v17_contact.py": 32.0
   },
   "longest_test": {
    "tests/simcase/test_studio_cad_v17_contact.py": 5.0

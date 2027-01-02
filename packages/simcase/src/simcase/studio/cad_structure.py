@@ -1217,7 +1217,9 @@ def contact_checks(mesh, s, solution, work, structure, contacts=(), deltas=None,
     between the vertices (``max_overlap_mm``) is recorded, not checked: it is of the discretization's size on a curved
     face or at order 2 (section 11.5)."""
     pressures = np.concatenate([got["pressure"] for got in solution.pairs]) if solution.pairs else np.zeros(0)
-    gaps = np.concatenate([got["gap"] for got in solution.pairs]) if solution.pairs else np.zeros(0)
+    # a vertex held to the same displacement on both sides is out of the contact: its weighted gap is not held
+    gaps = np.concatenate([np.asarray(got["gap"])[~np.asarray(got.get("held", np.zeros(len(got["gap"]), bool)))]
+                           for got in solution.pairs]) if solution.pairs else np.zeros(0)
     applied, reaction = np.asarray(solution.applied_force), np.asarray(solution.reaction_force)
     contact = np.asarray(solution.contact_force)
     u = float(np.abs(np.asarray(solution.displacement)).max()) if len(solution.displacement) else 0.0
