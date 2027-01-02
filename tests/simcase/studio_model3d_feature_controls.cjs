@@ -4,7 +4,8 @@
 // (1) a deleted feature's entries go in the same edit, by its name, a name under it or {"feature": id}, and an empty
 // list takes the key; (2) when only a layers feature is left every other entry goes too, as that route refuses each;
 // (3) the notice says how many went and why, in English and Korean, and keeps its words when none did; (4) one Undo
-// brings back the document to the character; (5) a renamed feature's entries follow its name. Other references to
+// brings back the document to the character; (5) a renamed feature's entries follow its name; (6) an
+// entry that selects it with others, {"any": [...]}, stays for the others. Other references to
 // the deleted or renamed feature (boundary names, selections) are left as they were.
 const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
@@ -27,7 +28,7 @@ test('(1) a deleted feature takes the entries that select it, in each form, and 
  assert.deepEqual(comp(out).features.map(f=>f.name),['stack','pad']);
  const only=withPad([{select:'via',element_size:'4 um'}]),gone=M.deleteFeature(only,index(only,'via'));
  assert.equal('controls' in gone.mesh,false);assert.equal(gone.mesh.element_size,'40 um');
- const under=withPad([{select:'stack.oxide',element_size:'2 um'},{select:'pad',element_size:'5 um'}]);
+ const under=withPad([{select:'stack.z0',element_size:'2 um'},{select:'pad',element_size:'5 um'}]);
  assert.deepEqual(M.deleteFeature(under,index(under,'stack')).mesh.controls,[{select:'pad',element_size:'5 um'}]);
 });
 
@@ -72,10 +73,30 @@ test('(5) a renamed feature takes its entries along; other entries and other ref
  assert.ok(r.doc,r.problem);
  assert.deepEqual(r.doc.mesh.controls,[{select:'post',element_size:'4 um'},{select:{feature:'post'},element_size:'3 um'},{select:'pad',element_size:'5 um'}]);
  assert.deepEqual(Object.keys(r.doc.physics.heat.prescribed_temperature),['z0','via.z1']);     // left as it was
- const s=withPad([{select:'stack.oxide',element_size:'2 um'}]);
+ const s=withPad([{select:'stack.z0',element_size:'2 um'}]);
  assert.deepEqual(M.editField(s,{key:`features[${index(s,'stack')}].name`,kind:'name'},'layers1').doc.mesh.controls,
-  [{select:'layers1.oxide',element_size:'2 um'}]);
+  [{select:'layers1.z0',element_size:'2 um'}]);
  assert.equal(d.mesh.controls[0].select,'via');                           // the input is not changed
+});
+
+test('(6) in {"any": [...]} the feature alone goes or is renamed, at any depth; an entry with nothing left goes',()=>{
+ const controls=[{select:{any:['via','pad']},element_size:'4 um'},{select:{any:[{feature:'via'},{any:['via','SiO2']}]},element_size:'3 um'},
+  {select:{any:['via',{any:[{feature:'via'}]}]},element_size:'2 um'},{select:{any:['pad','SiO2']},element_size:'5 um'}];
+ const d=withPad(controls),before=JSON.stringify(d),i=index(d,'via'),{doc:out,own,rest,cut}=M.featureDeletion(d,i);
+ assert.deepEqual([own,rest,cut],[1,0,2]);
+ assert.deepEqual(out.mesh.controls,[{select:{any:['pad']},element_size:'4 um'},{select:{any:[{any:['SiO2']}]},element_size:'3 um'},controls[3]]);
+ assert.equal(M.deletedText(d,i),'via deleted, and its mesh control with it; Undo restores them all. 2 mesh controls stay for the other parts selected with it.');
+ const shared=withPad([controls[0]]),text=M.deletedText(shared,i);
+ assert.equal(text,'via deleted; Undo restores both. One mesh control stays for the other parts selected with it.');
+ assert.equal(K.korean(text),'via을 삭제했습니다. 메시 제어 1개는 함께 고른 다른 부분에 남습니다. 실행 취소로 모두 복원할 수 있습니다.');
+ const r=M.editField(d,{key:`features[${i}].name`,kind:'name'},'post');
+ assert.deepEqual(r.doc.mesh.controls.map(c=>c.select),[{any:['post','pad']},{any:[{feature:'post'},{any:['post','SiO2']}]},
+  {any:['post',{any:[{feature:'post'}]}]},{any:['pad','SiO2']}]);
+ // with a layers feature alone left the shortened entry goes too
+ const lone=card();lone.mesh.controls=[{select:{any:['via','SiO2']},element_size:'4 um'}];
+ const last=M.featureDeletion(lone,index(lone,'via'));
+ assert.deepEqual([last.own,last.rest,last.cut,'controls' in last.doc.mesh],[0,1,0,false]);
+ assert.equal(JSON.stringify(d),before);                                  // the input is not changed
 });
 
 test('a document without mesh.controls deletes and renames as before',()=>{
