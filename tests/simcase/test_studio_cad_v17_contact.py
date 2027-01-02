@@ -1217,3 +1217,48 @@ def test_another_warning_in_the_contact_solve_comes_out_and_the_run_ends(native,
         out = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
     assert out.get("ok"), out
     assert [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)].count("an engine's own warning") == 1
+
+
+def test_a_face_whose_surface_values_have_no_outward_takes_its_triangles_normals():
+    """Section 11.5: surface values without ``outward`` give the face its triangles' normals, with the reason (and so
+    the warnings of sections 11.9 and 16's kind), where before the run stopped with a TypeError."""
+    import numpy as np
+    from simcase.studio import cad_structure
+    cylinder = dict(kind="cylinder", origin=[0.0, 0.0, 0.0], axis=[0.0, 0.0, 1.0], radius=0.01, outward=None)
+    t = np.linspace(0, np.pi / 2, 9)
+    wall = [[0.01 * np.cos(a), 0.01 * np.sin(a), z] for a in t for z in (0.01, 0.02)]
+    assert cad_structure.face_normals(dict(surface="cylinder", exact=cylinder, points_m=wall)) == (None, "no outward")
+
+
+def test_a_worker_surface_pointing_into_its_body_is_refused_as_an_internal_error(native, monkeypatch):
+    """Section 11.5: the sign of a face's normals is checked once, by its facets' areas, never turned: the pin's
+    cylinder given with its ``outward`` turned points into the pin over the whole face, and the run is refused with
+    CAD_STRUCTURE reason internal naming the pair, rather than solved along the wrong normals."""
+    import json
+    import types
+    import cad_contact_shapes as shapes
+    from simcase.studio import cad_memory, cad_structure
+    real = cad_structure.contact_surface
+
+    def turned(*args, **kwargs):
+        out = real(*args, **kwargs)
+        for face in out.get("faces", []):
+            if face.get("exact"):
+                face["exact"] = dict(face["exact"], outward=-face["exact"]["outward"])
+        return out
+    monkeypatch.setattr(cad_structure, "contact_surface", turned)
+    popen = cad_memory.popen
+
+    def in_process(args, limit, **kw):
+        if cad_study.__spec__.name not in args:
+            return popen(args, limit, **kw)
+
+        def communicate(data, timeout=None):
+            return json.dumps(cad_study._reply(*json.loads(data))).encode(), b""
+        return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
+    monkeypatch.setattr(cad_memory, "popen", in_process)
+    doc, _ = shapes.pin(2)
+    out = cad_study.run(doc, shapes.STUDY, 5.0, jobs=Jobs(), reuse=False)
+    assert out.get("code") == "CAD_STRUCTURE", out
+    assert out["params"] == dict(reason="internal", pair="~body3|body8"), out["params"]
+    assert "points into its body" in out["refused"]

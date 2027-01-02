@@ -9,6 +9,7 @@ stopped there (``Asked``), before any factorization. A combination passes when n
 run is solved to its end and must pass every check of section 11.8 after the solve too. The tests need the CAD worker
 and the compiled mesher; without them they are skipped, not passed."""
 import json
+import math
 import types
 
 import pytest
@@ -168,3 +169,32 @@ def test_blocks_meeting_on_a_tilted_plane_carry_the_load_over_the_cosine(native,
     (contact,) = out["record"]["values"]["contacts"].values()
     assert contact["force_n"][1] == pytest.approx(load, rel=1e-9)
     assert contact["normal_force_n"] == pytest.approx(load / math.cos(math.radians(theta)), rel=1e-9)
+
+
+#: slender whole cones whose apex slivers lie past a right angle from the surface (section 11.5): the registered
+#: slender cone in a seat 4 mm wider, and the review's cone of radius 0.3 mm, 2 mm long, with a 2 mm collar
+SLENDER = {"slender_cone_wide_seat": dict(r=0.5, height=3.0, neck=0.5, wider=4.0, load_n=7.853981633974483),
+           "slender_cone_r03": dict(r=0.3, height=2.0, neck=2.0, wider=4.0, load_n=1.8)}
+
+
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("given", ["load", "push"])
+@pytest.mark.parametrize("shape", sorted(SLENDER))
+def test_a_slender_cone_balances_its_load_through_its_normal_force(native, shape, given, order):
+    """Section 11.5: every point of the cone takes the cone's own normal, the slivers at its apex too (a point there
+    can lie more than 120 degrees from its triangle, where the triangle's normal threw the statics off by up to 0.7 %);
+    N sin(alpha) equals the contact's force along the axis within 1e-9 of it, under a load (then also the load applied)
+    and with the top pushed down 1 um, at h 1 mm."""
+    kw = dict(SLENDER[shape])
+    load = kw.pop("load_n")
+    doc, _ = shapes.slender_cone(order, **kw, **(dict(load_n=load) if given == "load" else dict(push_mm=1e-3)))
+    out = cad_study.run(doc, shapes.STUDY, 1.0, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), {k: out.get(k) for k in ("code", "params", "refused")}
+    values = out["record"]["values"]
+    c = values["contacts"]["~body3|body8"]
+    along = abs(c["force_n"][1])
+    sine = math.sin(math.atan(kw["r"] / kw["height"]))
+    assert abs(c["normal_force_n"] * sine - along) <= 1e-9 * along, (c["normal_force_n"] * sine, along)
+    if given == "load":
+        applied = -sum(v[1] for v in values["loads_n"].values())
+        assert abs(along - applied) <= 1e-9 * applied, (along, applied)
