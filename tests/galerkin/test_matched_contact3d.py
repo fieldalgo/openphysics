@@ -478,8 +478,8 @@ def test_a_solve_whose_sets_do_not_settle_takes_the_set_of_the_least_energy(monk
 
 @pytest.mark.parametrize("case", ["held", "tipping", "corner"])
 def test_a_solve_that_settles_never_takes_the_least_energy_set(monkeypatch, case):
-    """The least-energy set is taken only where the solve would have been refused, so a solve that settles is the one
-    it was, bit for bit: here it is never asked for."""
+    """The least-energy set is taken only where the solve would have been refused: a solve that settles runs the code
+    it ran before the least-energy set was added, and here the set is never asked for."""
     def refuse(*args, **kwargs):
         raise AssertionError("the least-energy set was asked for")
     monkeypatch.setattr(matched._Once, "_least", refuse)
@@ -490,6 +490,56 @@ def test_a_solve_that_settles_never_takes_the_least_energy_set(monkeypatch, case
     else:
         _, bodies, pairs = corner()
     assert solve_matched_contact_3d(bodies, pairs).iterations >= 1
+
+
+def test_a_cycle_of_the_sets_takes_the_least_energy_set(monkeypatch):
+    """A set that comes back (here made so by a stand-in for GMRES on the first four sets: every vertex leaves, then
+    every vertex comes back, at both tolerances) takes the least-energy set, which settles the held pair as its own
+    solve does, within 1e-9."""
+    bodies, pairs = _held_pair()
+    settled = solve_matched_contact_3d(bodies, pairs)
+    real, calls = matched.spla.gmres, []
+
+    def gmres(operator, b, *args, **kwargs):
+        calls.append(1)
+        if len(calls) <= 4:
+            return -np.ones_like(b), 0
+        return real(operator, b, *args, **kwargs)
+    monkeypatch.setattr(matched.spla, "gmres", gmres)
+    asked = []
+    least = matched._Once._least
+    monkeypatch.setattr(matched._Once, "_least", lambda self, *a: asked.append(1) or least(self, *a))
+    finished = solve_matched_contact_3d(bodies, pairs)
+    assert asked == [1]
+    np.testing.assert_array_equal(finished.contact[0].pressing, settled.contact[0].pressing)
+    for a, b in zip(finished.displacement, settled.displacement):
+        np.testing.assert_allclose(a, b, atol=1e-9 * np.abs(b).max())
+
+
+@pytest.mark.parametrize("young", [2e8, 5e6])
+def test_a_stiff_and_a_soft_block_pulled_apart_settle_where_gmres_does_not_converge(young):
+    """A steel block and a soft one (E ``young``, nu 0.45), each held at its side x = 0, the soft one pulled off by
+    0.1 MPa: GMRES does not converge on a set's pressures (refused before); the least-energy set has every sign right
+    and is taken without it. The pair parts: no pressure, and each block as it is alone."""
+    from galerkin.elasticity3d import solve_elasticity_3d
+    lower = block((0, 0, 0), (1, 1, 0.5), (6, 4, 3))
+    upper = block((0, 0, 0.5), (1, 1, 0.5), (6, 4, 3))
+    held = hold(upper, "x0", 0, 1, 2)
+    bodies = [body(lower, hold(lower, "x0", 0, 1, 2)), body(upper, held, {"z1": (0.0, 0.0, 1e5)}, young, 0.45)]
+    r = solve_matched_contact_3d(bodies, [ContactPair3D((1, "z0"), (0, "z1"))])
+    assert not r.contact[0].pressing.any() and r.contact[0].normal_force == 0.0
+    alone = solve_elasticity_3d(upper, youngs_modulus=young, poisson_ratio=0.45, prescribed_displacement=held,
+                                traction={"z1": (0.0, 0.0, 1e5)})
+    np.testing.assert_allclose(r.displacement[1], alone.displacement, atol=1e-9 * np.abs(alone.displacement).max())
+
+
+def test_the_least_energy_set_is_not_sought_above_its_rows(monkeypatch):
+    """With fewer rows allowed than the pair has (``finish_rows``), a solve stopped at the set limit is refused as
+    before, the least-energy set not sought."""
+    bodies, pairs = _held_pair()
+    monkeypatch.setattr(matched, "SET_LIMIT", 1)
+    with pytest.raises(ContactConvergenceError, match="did not settle within 1 iterations"):
+        solve_matched_contact_3d(bodies, pairs, finish_rows=3)
 
 
 def test_a_set_that_does_not_settle_within_the_limit_is_refused_with_its_history(monkeypatch):

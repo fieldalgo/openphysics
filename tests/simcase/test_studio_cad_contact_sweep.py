@@ -203,7 +203,7 @@ def test_a_slender_cone_balances_its_load_through_its_normal_force(native, shape
 
 @pytest.mark.parametrize("h", [1.5, 1.25])
 def test_a_tube_pressed_into_a_ring_held_at_the_same_end_settles(native, h):
-    """Section 11.5: a tube pressed into a ring from inside, both held at y = 0, where the contact's bottom rows have
+    """Section 11.6: a tube pressed into a ring from inside, both held at y = 0, where the contact's bottom rows have
     both sides nearly held and their pressures are hardly decided: at order 1 the active sets came back (refused
     contact_settle at h 1.5 and 1.25 mm). From the cycle the set of the least energy is taken, solved and judged as any
     other, and the run settles; its normal force is the one a single change at a time also reached (79.797 and
@@ -217,7 +217,7 @@ def test_a_tube_pressed_into_a_ring_held_at_the_same_end_settles(native, h):
 
 
 def test_a_contact_that_does_not_settle_is_refused_with_the_sets_it_tried(native, in_process, monkeypatch):
-    """Sections 11.5 and 11.9: a run whose active sets do not settle, here with the set limit at 1 and no least-energy
+    """Sections 11.6 and 11.9: a run whose active sets do not settle, here with the set limit at 1 and no least-energy
     set to take, is refused contact_settle with the number of sets it tried (galerkin's active_set_history; it was
     always null)."""
     import galerkin.matched_contact3d as matched

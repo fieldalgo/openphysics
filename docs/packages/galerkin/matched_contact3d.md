@@ -127,16 +127,18 @@ The pressures of a set are found by GMRES, one solve with that factor per step: 
 last to `TOLERANCE` (1e-11). Off the set the variable is the scaled gap, so a vertex enters the set when its gap turns
 negative and leaves when its pressure does. The matrix is positive definite whenever the supports and every contact
 pressed hold the bodies, which the check before the solve ensures. Where the sets would not settle (a set that repeats,
-a set whose pressures GMRES does not converge, or `SET_LIMIT` (200) sets passed) and `K` is regular on the free
-components (bodies held by their supports), the set of the least energy is taken once: the contact rows' own matrix
+a set whose pressures GMRES does not converge, or `SET_LIMIT` (200) sets passed), `K` is regular on the free
+components (bodies held by their supports) and the contact has at most `finish_rows` rows (`FINISH_ROWS`, 2,000, or
+fewer where the caller says so), the set of the least energy is taken once: the contact rows' own matrix
 `A = G S⁻¹ Gᵀ` (one solve with the factor per row), from it `M = G K⁻¹ Gᵀ` and the pressures `λ ≥ 0` of the least
-`½ λᵀ M λ + qᵀ λ` by Lawson and Hanson's active-set method, whose set is then solved and judged as any other, with
-`FINISH_SETS` (20) more sets allowed. Otherwise, or where that fails, it raises `ContactConvergenceError` with the sets
-tried. A solve that settles never takes it, so its answer is unchanged to the bit. After the solve, a vertex whose
-components and its twin's are all prescribed, and whose own gap there is below `-TOUCH` of the largest displacement
-(the supports hold the two sides into each other), raises `ContactConvergenceError` too. On a tube pressed into a ring from
-inside at order 1 (both held at one end), at h 1.25 and 1 mm, it took 291 and 422 solves for `A` at 291 and 422
-contact rows (1.2 and 3.9 s). The MINRES route (where `before_factorization` answered `False`) does not take it. Measured on CAD meshes of
+`½ λᵀ M λ + qᵀ λ` by Lawson and Hanson's active-set method, started from the positive part of the last set's own
+pressures. Where every sign of that set is right to the same tolerance as a set's, it is the answer, without GMRES;
+otherwise it is solved as the others, with `FINISH_SETS` (20) more sets. Otherwise, or where the dense algebra fails,
+it raises `ContactConvergenceError` with the sets tried. Before that point nothing of it runs, so a solve that settles
+runs as it did. Its dense arrays take about `40 n²` bytes; on a held pair of blocks it took 0.4, 1.9, 10.1 and 15.0 s
+at 441, 961, 1,681 and 1,936 rows. After the least-energy set only, a vertex whose own normal components and its
+twin's are prescribed, with its own gap below `-TOUCH` of the largest displacement (the supports hold the two sides
+into each other), raises `ContactConvergenceError` with the pair's index as `pair` and the overlap (m) as `depth`. The MINRES route (where `before_factorization` answered `False`) does not take it. Measured on CAD meshes of
 two plates: held by their supports they settled in 6 or 7 sets up to 14,117 contact vertices; with the upper plate held
 along z by the contact alone, pressed off its middle, in 15 sets at 1,347 vertices, 19 at 4,115 and 61 at 14,117 (about
 45 minutes on one thread), each with the right answer. A large contact that alone holds a body can take tens of sets.

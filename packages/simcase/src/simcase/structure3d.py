@@ -319,7 +319,7 @@ def _sensed_motions(row):
 
 def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, pairs, traction=None,
                             body_force_density=None, normals=None, quadratic=None, before_factorization=None,
-                            duration=None):
+                            duration=None, finish_rows=None):
     """Frictionless contact on the matched faces of a split CAD mesh (cad_document_v17.md section 11): galerkin's
     ``matched_contact3d.solve_matched_contact_3d`` with each connected part of ``mesh`` (tetrahedra joined through shared
     nodes, a group of bonded bodies) as one of its bodies.
@@ -336,7 +336,8 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
     ``before_factorization``: galerkin's hook, asked with the free unknowns at order 2 right before the contact's
     matrix would be factored; False solves it by conjugate gradients with the two-level cycle (PyAMG) instead.
     ``duration``: None, or the s the solve may take from the call; past it the engine stops between its solves and
-    ``ContactRefused`` "time" follows (a factorization under way runs to its end).
+    ``ContactRefused`` "time" follows (a factorization under way runs to its end). ``finish_rows``: galerkin's, the
+    most contact rows for the least-energy set where the sets do not settle.
 
     Returns ``(solution, solver_version, warnings)``. ``solution`` holds, in the numbering of ``mesh``, the displacement,
     the applied, reaction and contact forces (N, 3), the strain and stress (T, 3, 3), ``pairs`` (per pair ``nodes`` of the
@@ -420,7 +421,7 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
         try:
             timed = {} if duration is None else dict(duration=max(float(duration), 0.0))
             result = solve_matched_contact_3d(bodies, contact, normals=normals, before_factorization=before_factorization,
-                                              **timed)
+                                              finish_rows=finish_rows, **timed)
         except ContactHoldingError as exc:
             def motions(row):
                 sensed = exc.reason == "lifts" or (exc.reason == "unfixed" and exc.one_way)
@@ -441,6 +442,7 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
             raise refused from None
         except ContactConvergenceError as exc:
             refused = ContactRefused(str(exc), "settle")
+            refused.pair, refused.depth = getattr(exc, "pair", None), getattr(exc, "depth", None)   # held into each other
             history = getattr(exc, "active_set_history", None)       # galerkin's name for the sets tried
             refused.iterations = len(history) if history else None
             raise refused from None

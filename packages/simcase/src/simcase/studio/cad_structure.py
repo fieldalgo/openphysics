@@ -1332,8 +1332,23 @@ def _contact_refusal(exc, unknowns=None):
                     "larger mesh size, or first order.",
                     params=dict(reason="contact_time", duration_s=float(exc.duration), sets=int(exc.sets),
                                 unknowns=int(unknowns)))
+    if getattr(exc, "pair", None) is not None:                 # section 11.6: held on both sides into each other
+        return dict(ok=False, code="CAD_STRUCTURE", refused=f"The supports hold the two sides of the pair in contact "
+                    f"{exc.pair} into each other, by up to {exc.depth * 1e3:.3g} mm, which the contact cannot part: hold "
+                    "them where they meet, or leave one side free there.",
+                    params=dict(reason="contact_settle", iterations=getattr(exc, "iterations", None), pair=exc.pair,
+                                overlap_mm=float(exc.depth) * 1e3))
     return dict(ok=False, code="CAD_STRUCTURE", refused="The contact solve did not settle where the contact presses.",
                 params=dict(reason="contact_settle", iterations=getattr(exc, "iterations", None)))
+
+
+def _finish_rows(check):
+    """The most contact rows for galerkin's least-energy set (section 11.6): as many as its dense arrays, about 40 n^2
+    bytes, leave within the memory limit after the factor ``check`` counted; galerkin's own cap above that."""
+    import math
+    from . import cad_limits
+    room = cad_limits.limit_mb() - float(check.get("factor_mb", 0.0))
+    return int(math.sqrt(max(room, 0.0) * 1e6 / 40.0))
 
 
 def contact_second_check(direct, lifted, prescribed):
@@ -1436,8 +1451,10 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
         solution, version, warnings = solve_matched_contact3d(
             mesh.galerkin, prescribed, E, el.nu, pairs, traction=el.traction, normals=normals,
             quadratic=None if lifted is None else lifted.q, before_factorization=lambda unknowns: factor,
-            duration=cad_structure_p2._time_limit_s(), **el.body)
+            duration=cad_structure_p2._time_limit_s(), finish_rows=_finish_rows(check), **el.body)
     except ContactRefused as exc:
+        if getattr(exc, "pair", None) is not None:
+            exc.pair = contacts[exc.pair]["tag"]
         return _contact_refusal(exc, check["unknowns"])
     except ValueError as exc:
         return _elastic_refusal(exc)

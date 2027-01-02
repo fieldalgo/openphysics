@@ -473,17 +473,22 @@ hold a group.
   the groups is not a refusal by itself and needs no handling of its own: the solve goes on, and only its final state
   decides, `contact_unfixed` when that state leaves motions free and `contact_settle` when no state settles.
 - **When the states do not settle.** Where the engine would refuse, its states having come back to one tried before,
-  a state's pressures not having converged, or its limit of states having passed, and the bodies are held by their
-  supports, it takes once the state of the least energy (the pressures at least 0 of the contact's own problem,
-  convex, whose displacement is the one answer), solves it and judges it as any other, to the same tolerance; only if
-  that too fails is the run refused `contact_settle`. A run that settled before is solved as it was, to the bit. This is
-  where a pair's vertices next to a support on both sides have pressures the solve hardly decides: a tube pressed into
-  a ring from inside, both held at one end, went round at order 1 from h 1.5 mm down. The contact force there is
-  decided all the same: four ways to the state gave its normal force within 2 × 10⁻¹¹ of each other at h 1.5 mm.
-- **Held on both sides.** A vertex of a pair whose three components and those of its twin are all held by supports
-  can neither open nor close. Where the supports leave no gap there (as at the held end of that tube) the run is
-  solved; where they hold the two sides into each other, beyond the touching floor above, the contact cannot part them
-  and the run is refused `contact_settle`, with the states it tried.
+  a state's pressures not having converged, or its limit of states having passed, and the contact's matrix is
+  factored and the bodies are held by their supports, it takes once the state of the least energy (the pressures at
+  least 0 of the contact's own problem, convex, whose displacement is the one answer) for a contact of up to 2,000
+  vertices that fits the memory left, and judges it as any other, to the same tolerance, with 20 more states allowed;
+  only if that too fails is the run refused `contact_settle`. A run that settles without it runs the code it ran
+  before, and its record is unchanged. This is where a pair's vertices next to a support on both sides have pressures
+  the solve hardly decides (a tube pressed into a ring from inside, both held at one end, went round at order 1 from h
+  1.5 mm down), and where the two bodies' stiffnesses differ by 10⁵ or more (GMRES did not converge on a state's
+  pressures). Where the contact's rows are independent, the contact force is decided too: four ways to the state gave
+  the tube's normal force within 2 × 10⁻¹¹ of each other at h 1.5 mm. Where they are not (section 11.12), only the
+  displacement is.
+- **Held on both sides.** After the state of the least energy, a vertex of a pair whose own normal components and
+  those of its twin are held by supports can neither open nor close. Where the supports leave no gap there (as at the
+  held end of that tube) the run is solved; where they hold the two sides into each other, beyond the touching floor
+  above, the contact cannot part them and the run is refused `contact_settle`, with the states it tried, the pair and
+  the overlap. A run that settles without that state is not checked so.
 - **Two reasons, two fixes.** `contact_lifts` (no equilibrium: change the load, or add a support that takes it) and
   `contact_unfixed` (an equilibrium whose position is not decided: add a support along the free motion) are kept apart
   because they are fixed in different ways.
@@ -596,7 +601,7 @@ only when the study solves a contact pair:
 | `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | the groups that touch a contact pair, taken together, are left a rigid motion by their supports and all their contact points (section 11.6); `params` `{"reason", "bodies", "free"}`, `free` a list of `{"moves"}`. In these contact refusals an `other` motion also carries `centroid_mm`, the centroid of its group that its rotation and translation are about, so that the record alone places a group of several bodies; version 11's records are unchanged |
 | `CAD_STRUCTURE` `reason` `contact_lifts` | before the solve, no pressures that are not negative balance the load over the motions the supports leave free: no equilibrium (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` the motion along which the load does work, each group's motion `other` with its `centroid_mm`, with its sense and the ratios between groups kept (section 11.6) |
 | `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` a basis of the smallest space that holds the motions left free, in the kinds of `contact_free`; where `one_way` is true, `free` is instead the one-way motion alone, in the sense in which it is free, written as `contact_lifts` writes its certificate (each group's motion `other` with its `centroid_mm`), so that the record says which way the bodies can go |
-| `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
+| `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}`, and where the supports hold a pair's two sides into each other (section 11.6) also `"pair"` (its tag) and `"overlap_mm"` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
 | `CAD_STRUCTURE` `reason` `contact_same_group` | before meshing, a pair in contact whose two bodies are also joined through bonded pairs (one group of bonded bodies, version 11 section 9), such as two blocks each bonded to one plate and in contact with each other; the engine solves a group as one body and cannot put it in contact with itself, and this version does not solve it; `params` `{"reason", "pair", "bodies", "bonded"}`: the contact tag, its slave and master, and the bonded pairs inside that group in the reply's order. A body the study leaves out (its `bodies`), and its bonded pairs, do not count. To do: set to `contact` or `separated` one of the bonded pairs that alone parts the two bodies, which the message names; where none does (they are joined more than one way, a ring), enough of those bonded pairs that they are no longer joined |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}`, and at order 2 also `"direct_mb"`, the factor's count rounded up, and, only where PyAMG is missing so that the iteration was not counted, `"iterative": "unavailable"` |
@@ -756,6 +761,10 @@ Known limits of what is solved:
   a seat of outer radius 0.4 mm it moved 1.61, 1.24 and 1.11 µm per newton at h 1, 0.1 and 0.05 mm, with a largest
   pressure of 1.17, 0.96 and 1.31 GPa per newton, none of them warned. At h 0.035 mm (8 elements along the seated
   length) the run did not finish in its time.
+- **Rows that are not independent.** At order 1, where a held edge of a flat contact touches (both sides held
+  there), the contact's rows can depend on each other: the displacement is then decided, but the contact force and
+  the pressures are not, and can differ with the way the engine reached its state, though the displacement agrees to
+  rounding.
 
 ### 11.13 Who changes what
 

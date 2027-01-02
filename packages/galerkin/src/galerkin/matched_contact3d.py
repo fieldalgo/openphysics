@@ -23,7 +23,9 @@ Solution: the primal-dual active set, started from every vertex pressed. One Cho
 K + r G^T W^-1 G (W the vertices' areas, r a stiffness per length) serves every set; the pressures are found by
 GMRES, each step one solve with that factor, passing sets to a rough tolerance and the last to a tight one. The matrix
 is positive definite whenever the supports and every contact pressed hold the bodies, which the check before the solve
-ensures. A set that is not settled within ``SET_LIMIT`` (200) sets, or one seen before, raises ``ContactConvergenceError``.
+ensures. Where the sets would not settle (a set seen before, a set whose pressures do not converge, or ``SET_LIMIT``
+(200) sets passed) the least-energy set is taken once (``_Once._least``); where it cannot be, or does not settle within
+``FINISH_SETS`` more sets, ``ContactConvergenceError``.
 
 The body's mesh sets the element order: Mesh3D four-node tetrahedra, QuadraticMesh3D or CurvedMesh3D ten-node ones
 (the pressure on the vertices at both orders). Limits of this stage: no friction, large sliding, thermal strain, self contact, or faces that
@@ -86,13 +88,16 @@ REFINE, REFINE_LIMIT = 1e-6, 30
 ROUGH, TOLERANCE = 1e-4, 1e-11
 #: a caller's normal more than this (rad) from the facet's somewhere on a pair: the face is curved
 CURVED = 1e-6
-#: the most active sets tried; a set seen before ends the solve sooner (a cycle). Measured on CAD meshes of two plates:
+#: the most active sets tried before the least-energy set (a set seen before, a cycle, takes it sooner). Measured on CAD meshes of two plates:
 #: bodies held by their supports settle in 6 or 7 sets up to 14,117 contact vertices; a plate held along z by the
 #: contact alone, pressed off its middle, took 15 sets at 1,347 vertices, 19 at 4,115 and 61 at 14,117, with the right
 #: answer: a large contact that alone holds a body can take tens of sets, and a slow answer is kept over none
 SET_LIMIT = 200
-#: the sets tried after the least-energy set (``_Once._least``) before the solve is refused
+#: the sets tried after the least-energy set is taken (``_Once._least``) before the solve is refused
 FINISH_SETS = 20
+#: the most contact rows for which the least-energy set is sought: its dense arrays take about 5 x 8 n^2 bytes (160 MB
+#: here) and its time grows as about n^3 (15 s at 1,936 rows, ``_Once._least``); above it the solve is refused as before
+FINISH_ROWS = 2000
 #: the collapsed Gauss rule on each contact triangle, exact to degree 2 n - 2
 RULE_POINTS = 5
 #: the conical product rule on each curved ten-node element of a contact solve, n^3 points exact to degree 2 n - 1
@@ -715,41 +720,65 @@ class _Clock:
                 inner_solves=self.solves, inner_iterations=done, set_size=self.set_size)
 
 
-def _nonnegative(M, q, tol):
+def _nonnegative(M, q, tol, start, clock):
     """lam >= 0 of the least 1/2 lam^T M lam + q^T lam, M symmetric positive semidefinite (Lawson and Hanson's
-    active-set method for nonnegative least squares, on the quadratic): the set of positive lam grows by the entry of
-    the most negative gradient M lam + q below -``tol``; where the set's own solution has an entry <= 0, lam moves
-    towards it as far as stays >= 0 and the entries reaching 0 leave. The value falls at every change, so it ends; a
-    set whose matrix is singular is solved in the least squares. Returns (lam, the set)."""
+    active-set method for nonnegative least squares, on the quadratic), from the positive part of the own solution of
+    the set ``start`` (a point with lam >= 0 near the answer where the sets came close): a set whose own
+    solution has an entry <= 0 is left along the line from lam towards it at the first entry that reaches 0, and the
+    entries at 0 leave; a set whose solution is positive takes the entry of the most negative gradient M lam + q below
+    -``tol``. The value falls at every change, so it ends. A set's equations are solved by LU, in the least squares
+    where they are singular. ``clock`` is checked at every set. Returns (lam, the set)."""
     n = len(q)
-    lam, inside = np.zeros(n), np.zeros(n, bool)
+
+    def own(inside):
+        z = np.zeros(n)
+        if inside.any():
+            sub, rhs = M[np.ix_(inside, inside)], -q[inside]
+            try:
+                z[inside] = np.linalg.solve(sub, rhs)
+            except np.linalg.LinAlgError:
+                z[inside] = np.linalg.lstsq(sub, rhs, rcond=None)[0]
+        return z
+    inside = np.asarray(start, bool).copy()
+    z = own(inside)
+    inside &= z > 0                                             # from the start set's own pressures, those above 0
+    lam = np.where(inside, z, 0.0)
     for _ in range(3 * n + 10):
-        gradient = M @ lam + q
-        low = ~inside & (gradient < -tol)
-        if not low.any():
-            return lam, inside
-        inside[int(np.argmin(np.where(low, gradient, np.inf)))] = True
-        while True:
-            z = np.zeros(n)
-            z[inside] = np.linalg.lstsq(M[np.ix_(inside, inside)], -q[inside], rcond=None)[0]
-            if (z[inside] > 0).all():
-                lam = z
-                break
+        clock.check()
+        z = own(inside)
+        if inside.any() and not (z[inside] > 0).all():
             bad = inside & (z <= 0)
-            share = lam[bad] / (lam[bad] - z[bad])
+            share = np.where(lam[bad] > 0, lam[bad] / np.maximum(lam[bad] - z[bad], 1e-300), 0.0)
             towards = z - lam                                   # a step to the bound of an active set, not a relaxation
             lam = lam + share.min() * towards
             out = np.flatnonzero(bad)[np.argmin(share)]
             inside &= lam > 0
             inside[out] = False
             lam[~inside] = 0.0
-    raise ContactConvergenceError("the least-energy pressures after a cycle did not settle", None)
+            continue
+        lam = z
+        gradient = M @ lam + q
+        low = ~inside & (gradient < -tol)
+        if not low.any():
+            return lam, inside
+        inside[int(np.argmin(np.where(low, gradient, np.inf)))] = True
+    raise ContactConvergenceError("the least-energy pressures did not settle", None)
+
+
+class _HeldIntoError(ContactConvergenceError):
+    """After the least-energy set: the supports hold vertices of ``pair`` (its index) on both sides into each other,
+    by up to ``depth`` (m), which the contact cannot part."""
+
+    def __init__(self, message, active_set_history, pair, depth):
+        super().__init__(message, active_set_history)
+        self.pair, self.depth = pair, depth
 
 
 def _held_into(pairs, offsets, fixed, G, u, floor):
-    """``(pair, count, depth)`` for the first pair with vertices whose three components and their twin's are all held
-    by supports and whose gap there, (c_s . u_s + c_m . u_m) / |c_s| with c the vertex's own coefficients in its gap
-    row, is below -``floor`` (m); None where there is none. A vertex held on both sides with no overlap is solved."""
+    """``(pair, count, depth)`` for the first pair with vertices whose own components with a coefficient in their gap
+    row (c_s of the vertex, c_m of its twin: the normal's components) are all held by supports and whose gap there,
+    (c_s . u_s + c_m . u_m) / |c_s|, is below -``floor`` (m); None where there is none. Asked only after the
+    least-energy set, whose rows such a vertex's own components cannot move."""
     held = np.zeros(len(u), bool)
     held[fixed] = True
     start = 0
@@ -758,10 +787,11 @@ def _held_into(pairs, offsets, fixed, G, u, floor):
         for k, (node, twin) in enumerate(zip(pr["nodes"].tolist(), pr["twin"].tolist())):
             mine = offsets[pr["slave"]] + 3 * node + np.arange(3)
             theirs = offsets[pr["master"]] + 3 * twin + np.arange(3)
-            if not (held[mine].all() and held[theirs].all()):
-                continue
             row = G[start + k]
             cs, cm = row[:, mine].toarray().ravel(), row[:, theirs].toarray().ravel()
+            tiny = 1e-12 * max(np.abs(cs).max(), np.abs(cm).max(), 1e-300)
+            if not (held[mine[np.abs(cs) > tiny]].all() and held[theirs[np.abs(cm) > tiny]].all()):
+                continue
             size = np.linalg.norm(cs)
             gap = (cs @ u[mine] + cm @ u[theirs]) / size if size > 0 else 0.0
             if gap < -floor:
@@ -798,32 +828,44 @@ class _Once:
         self.clock.solves += 1
         return self.lu.solve(b)
 
-    def _least(self, Gon, w, r, g_base):
-        """The active set and y where the sets did not settle: they came back (a cycle), a set's pressures did not
-        converge or ``SET_LIMIT`` sets passed (cad_document_v17.md section 11.5). Until then nothing changes, so a run
-        that settles is solved as before. The pressures lam >= 0 of the least
-        energy, from the contact rows' own matrix A = G S^-1 G^T (one solve per row with the factor): with
-        y = lam + r g / w and g = g_base + A y, the gaps are g = C (g_base + A lam), C = (I - A r / w)^-1, so that
-        M = C A (= G K^-1 G^T, symmetric) and q = C g_base; ``_nonnegative`` solves it. Needs K regular on the free
-        components (bodies held by their supports): None where it is not, and the solve is refused as before. The set
-        it gives is then solved and judged as any other, to the same tolerance."""
+    def _least(self, Gon, w, r, g_base, start):
+        """The active set, y and whether it is the answer, where the sets did not settle: they came back (a cycle), a
+        set's pressures did not converge or ``SET_LIMIT`` sets passed (cad_document_v17.md section 11.6); before that
+        nothing of it runs. The pressures lam >= 0 of the least energy, from the contact rows' own matrix
+        A = G S^-1 G^T (one solve per row with the factor): with y = lam + r g / w and g = g_base + A y, the gaps are
+        g = C (g_base + A lam), C = (I - A r / w)^-1, so that M = C A (= G K^-1 G^T, symmetric) and q = C g_base;
+        ``_nonnegative`` solves it from the last set ``start``. The set is the answer where its y has every sign right
+        to the same tolerance as a set's; otherwise it is solved as the others. None, and the solve is refused as
+        before, above ``FINISH_ROWS`` rows, where K is not regular on the free components (bodies not held by their
+        supports alone) or where the dense algebra fails. Measured on a held pair of blocks, the whole of it: 441, 961,
+        1,681 and 1,936 rows in 0.4, 1.9, 10.1 and 15.0 s, each settled by that set alone."""
+        import scipy.linalg as sla
         n = Gon.shape[0]
-        A = np.zeros((n, n))
-        for start in range(0, n, 128):
-            cols = Gon[start:start + 128].T.toarray()
-            self.clock.check()
-            self.clock.solves += cols.shape[1]
-            A[:, start:start + 128] = Gon @ self.lu.solve(cols)
-        A = 0.5 * (A + A.T)
-        B = np.eye(n) - A * (r / w)[None, :]
-        if np.linalg.cond(B) > 1e12:                                                    # K singular there: not held alone
+        if n > getattr(self, "finish_rows", FINISH_ROWS):
             return None
-        C = np.linalg.inv(B)
-        M, q = C @ A, C @ g_base
-        M = 0.5 * (M + M.T)
-        lam, inside = _nonnegative(M, q, 1e-12 * max(np.abs(q).max(), 1e-300))
+        try:
+            A = np.zeros((n, n))
+            for first in range(0, n, 128):
+                cols = Gon[first:first + 128].T.toarray()
+                self.clock.check()
+                self.clock.solves += cols.shape[1]
+                A[:, first:first + 128] = Gon @ self.lu.solve(cols)
+            A = 0.5 * (A + A.T)
+            B = np.eye(n) - A * (r / w)[None, :]
+            self.clock.check()
+            factor = sla.lu_factor(B, check_finite=False)
+            rcond, info = sla.lapack.dgecon(factor[0], np.abs(B).sum(axis=0).max(), norm="1")
+            if info or not rcond > 1e-12:                                               # K singular there: not held alone
+                return None
+            M, q = sla.lu_solve(factor, A), sla.lu_solve(factor, g_base)
+            M = 0.5 * (M + M.T)
+            lam, inside = _nonnegative(M, q, 1e-12 * max(np.abs(q).max(), 1e-300), start, self.clock)
+        except (np.linalg.LinAlgError, ValueError):
+            return None
         g = M @ lam + q
-        return inside, lam + r * g / w
+        y = lam + r * g / w
+        cut = PRESS * max(np.abs(y).max(), 1e-300)
+        return inside, y, bool(np.array_equal(np.where(inside, y > cut, y < -cut), inside))
 
     def solve(self, f, u, history, limit):
         right, gap0 = (f - self.K @ u)[self.free], self.G @ u
@@ -834,18 +876,37 @@ class _Once:
         active = np.ones(len(on), bool)
         size = np.sqrt(w[on])                                                           # symmetric scaling of y and the gaps
         y = np.zeros(len(on))
-        seen, now, finished, iteration = [active.copy()], ROUGH, False, 0
+        seen, now, began, iteration = [active.copy()], ROUGH, None, 0
+        self.finished = False
+
+        def finish(reason):
+            """the least-energy set where the sets did not settle, or the refusal ``reason`` as before"""
+            nonlocal began
+            least = None if began is not None else self._least(Gon, w[on], r, g_base, active)
+            if least is None:
+                raise ContactConvergenceError(reason, None)
+            began, self.finished = iteration, True
+            return least
+
+        def answer(active, y):
+            x = base + self._solve(Gon.T @ y)
+            out = u.copy()
+            out[self.free] = x
+            p = np.zeros(len(w))
+            p[on] = np.where(active, y, 0.0)
+            return out, p, iteration
         while True:
             iteration += 1
-            least = None
-            if iteration > limit and not finished:                                      # the sets did not settle:
-                least = self._least(Gon, w[on], r, g_base)                              # the set of the least energy
-            if least is not None:
-                finished, (active, y) = True, least
+            if began is None and iteration > limit:                                     # the sets did not settle
+                active, y, done = finish(f"the active set did not settle within {limit} iterations")
+                history(on[active])
+                if done:
+                    return answer(active, y)
                 seen, now = [active.copy()], TOLERANCE
-            if iteration > limit + (FINISH_SETS if finished else 0):
-                raise ContactConvergenceError(f"the active set did not settle within {limit} iterations"
-                                              f"{', nor after the least-energy set' if finished else ''}", None)
+                continue
+            if began is not None and iteration > began + FINISH_SETS:
+                raise ContactConvergenceError(f"the active set did not settle within {FINISH_SETS} sets after the "
+                                              "least-energy set", None)
             history(on[active])
             self.clock.sets, self.clock.set_size = iteration, int(active.sum())
 
@@ -856,10 +917,11 @@ class _Once:
             z, info = spla.gmres(spla.LinearOperator((len(on),) * 2, matvec=act, dtype=float), b, x0=y * size, rtol=now,
                                  atol=0.0, restart=200, maxiter=3)
             if info:
-                least = None if finished else self._least(Gon, w[on], r, g_base)        # the set of the least energy
-                if least is None:
-                    raise ContactConvergenceError("the pressures of an active set did not converge (GMRES)", None)
-                finished, (active, y) = True, least
+                active, y, done = finish("the pressures of an active set did not converge (GMRES)")
+                if done:
+                    iteration += 1
+                    history(on[active])
+                    return answer(active, y)
                 seen, now = [active.copy()], TOLERANCE
                 continue
             y = z / size
@@ -869,24 +931,21 @@ class _Once:
                 seen, now = [active.copy()], TOLERANCE
                 continue
             if np.array_equal(new, active):
-                x = base + self._solve(Gon.T @ y)
-                out = u.copy()
-                out[self.free] = x
-                p = np.zeros(len(w))
-                p[on] = np.where(active, y, 0.0)
-                return out, p, iteration
-            if any(np.array_equal(new, old) for old in seen):
-                least = None if finished else self._least(Gon, w[on], r, g_base)        # a cycle: the set of the least energy
-                if least is None:
-                    raise ContactConvergenceError(f"the active set of iteration {iteration} was seen before", None)
-                finished, (active, y) = True, least
+                return answer(active, y)
+            if any(np.array_equal(new, old) for old in seen):                           # a cycle
+                active, y, done = finish(f"the active set of iteration {iteration} was seen before")
+                if done:
+                    iteration += 1
+                    history(on[active])
+                    return answer(active, y)
                 seen = [active.copy()]
                 continue
             seen.append(new.copy())
             active = new
 
 
-def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_factorization=None, duration=None):
+def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_factorization=None, duration=None,
+                             finish_rows=None):
     """Frictionless contact of P1 bodies on faces that match node for node; supports and contacts hold them together.
 
     bodies: a sequence of ``ElasticBody3D``, its mesh a Mesh3D (four-node tetrahedra) or a QuadraticMesh3D or
@@ -909,6 +968,8 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
     contact's matrix and between their MINRES steps (a factorization under way runs to its end), by
     raising ``ContactTimeLimitError`` with the seconds used, the sets begun, the solves and iterations so far and the
     current set's size. A solve that ends in time is the same as without it.
+    finish_rows: None (``FINISH_ROWS``) or the most contact rows for which the least-energy set is sought where the
+    sets do not settle (its dense arrays take about 40 n^2 bytes); a caller with less memory to spare gives fewer.
 
     Raises ``ContactHoldingError`` when supports and contacts do not hold the bodies (before or after the solve) and
     ``ContactConvergenceError`` when the active set does not settle. Warns ``CoarseContactWarning`` or
@@ -991,6 +1052,7 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
     weight = CONTACT_HELD_WEIGHT if held_by_contact else 1.0
     if iterative is None:
         once = _Once(K, G, w, free_dofs, points[free_dofs // 3], group[free_dofs // 3], weight, clock)
+        once.finish_rows = FINISH_ROWS if finish_rows is None else min(int(finish_rows), FINISH_ROWS)
     else:
         once = _Saddle(K, G, w, free_dofs, _weight(K, G, w, free_dofs, weight), *iterative, clock)
     u = np.zeros(offsets[-1])
@@ -1011,14 +1073,14 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
     # after the solve: fixed
     g = G @ u
     scale = max(np.abs(u).max(), 1e-300)
-    # a vertex whose own components and its twin's are all held by supports can neither open nor close; where the
-    # supports hold the two sides into each other there, the contact cannot part them: refused as not settling
-    into = _held_into(pairs, offsets, fixed, G, u, TOUCH * scale)
+    # after the least-energy set only: a vertex whose own normal components and its twin's are held by supports can
+    # neither open nor close; where they hold the two sides into each other, the contact cannot part them
+    into = _held_into(pairs, offsets, fixed, G, u, TOUCH * scale) if getattr(once, "finished", False) else None
     if into is not None:
         pair, count, depth = into
-        raise ContactConvergenceError(f"contact pair {pair}: the supports hold {count} of its vertices on both sides "
-                                      f"into each other (by up to {depth:.3g} m), which the contact cannot part",
-                                      tuple(history))
+        raise _HeldIntoError(f"contact pair {pair}: the supports hold {count} of its vertices on both sides into "
+                                f"each other (by up to {depth:.3g} m), which the contact cannot part",
+                                tuple(history), pair, depth)
     pressing = p > 0
     touching = ~pressing & (np.abs(g / w) <= TOUCH * scale)
     if R.shape[1]:
