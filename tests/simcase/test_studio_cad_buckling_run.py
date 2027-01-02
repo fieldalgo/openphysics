@@ -344,3 +344,40 @@ def test_the_unknowns_limit_does_not_advise_order_1_for_buckling():
     assert refusal["params"]["reason"] == "unknowns" and "element order 1" not in refusal["refused"]
     other = cad_limits.after_meshing_refusal(["structural_p2"], 1000, 200_000, edges=200_000)
     assert other["refused"].endswith("use a larger mesh size or element order 1.")
+
+
+def _cube(h):
+    doc = document()
+    sketch = doc["commands"][0]
+    for c in sketch["constraints"]:
+        if c["id"] in ("width", "height"):
+            c["value"] = 20.0
+    sketch["points"] = [{"id": "a", "xy": [0.01, -0.01]}, {"id": "b", "xy": [20.01, 0.01]}, {"id": "c", "xy": [19.99, 20.01]},
+                        {"id": "d", "xy": [-0.01, 19.99]}]
+    doc["commands"][1]["depth"] = 20.0
+    return doc
+
+
+def test_buckling_s_own_bytes_let_a_cube_that_fits_run(monkeypatch):
+    """Section 17.10: a 20 mm cube at 2 mm peaks at about 534 MB from 151 MB held in a fresh study child (measured). The
+    count is made before the prestress with buckling's own 10.6 bytes per counted entry, so under 560 MB it runs (the
+    count after the prestress with modes' 13.4 bytes gave 642 MB and refused it)."""
+    from simcase.studio import cad_fill, cad_limits, cad_memory
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "560")
+    monkeypatch.setattr(cad_memory, "resident_mb", lambda: 151.0)
+    seen, original = [], cad_fill.modes_check
+    monkeypatch.setattr(cad_fill, "modes_check", lambda *a, **k: seen.append((a, k)) or original(*a, **k))
+    solved = run(_cube(2.0), h=2.0)
+    assert "refused" not in solved, solved
+    (args, kwargs), = seen
+    assert args[4] == cad_fill.BUCKLING_LOW_BYTES == 10.6 and kwargs == {"headroom": True}
+
+
+def test_a_part_that_cannot_fit_is_refused_before_the_prestress(monkeypatch):
+    from simcase.studio import cad_limits, cad_memory, cad_structure_p2
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "560")
+    monkeypatch.setattr(cad_memory, "resident_mb", lambda: 400.0)
+    monkeypatch.setattr(cad_structure_p2, "run", lambda *a, **k: pytest.fail("the prestress was solved"))
+    solved = run(_cube(2.0), h=2.0)
+    assert solved["code"] == "CAD_STRUCTURE" and solved["params"]["reason"] == "buckling_memory", solved
+    assert set(solved["params"]) == {"reason", "unknowns", "factor_mb", "limit_mb"}
