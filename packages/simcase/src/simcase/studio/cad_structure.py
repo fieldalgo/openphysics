@@ -1383,9 +1383,6 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
     s = inputs["structure"]
     contacts = s["contacts"]
     pairs = [(f"{c['tag']}@{c['slave']}", f"{c['tag']}@{c['master']}") for c in contacts]
-    refusal = contact_shared_refusal(mesh, contacts)
-    if refusal:
-        return refusal
     from . import cad_fill
     if lifted is None:
         prescribed, owner = el.prescribed, el.owner
@@ -1498,64 +1495,6 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
             places[mesh.bodies[i]] = mesh.cells[(mesh.regions == i) & (lifted.tets == at[top]).any(axis=1)]
     with_held_edge_maxima(result, mesh, s["supports"], places)
     return result
-
-
-def contact_shared_refusal(mesh, contacts):
-    """CAD_STRUCTURE ``contact_shared_edge`` (cad_document_v17.md sections 11.4 and 11.9), after meshing: in a study listing
-    its bodies, a pair in contact whose two bodies the engine would take as one body (one connected part of the mesh)
-    because listed bodies share nodes where they meet a body the study leaves out. The node split is the whole model's,
-    so where two bodies were both bonded to that body their meshes stay joined at the edge or point they share with it,
-    directly (the pair's own two bodies) or through other listed bodies. ``params`` ``{reason, pair, bodies, joined,
-    left_out}``: the contact tag, its slave and master, the pairs of listed bodies that share nodes only where they meet
-    left-out bodies (``[[slave, master]]`` where the pair's own bodies do; a pair in the model's order otherwise), in the
-    model's order, and the left-out bodies at those nodes, in the model's order. A bonded pair shares the nodes of its
-    face, which no left-out body touches, so it is never in ``joined``. None without such a pair (a study of the whole
-    model has none)."""
-    parent = getattr(mesh, "parent", None)
-    if parent is None:
-        return None
-    index = {b: i for i, b in enumerate(mesh.bodies)}
-    nodes = [np.unique(mesh.cells[mesh.regions == i]) for i in range(len(mesh.bodies))]
-    left = [i for i, b in enumerate(parent.bodies) if b not in index]
-    outside = np.zeros(len(parent.nodes), dtype=bool)
-    for i in left:
-        outside[np.unique(parent.cells[parent.regions == i])] = True
-    whole = np.asarray(mesh.whole)
-    links, joined = {}, {}
-    for a in range(len(nodes)):
-        for b in range(a + 1, len(nodes)):
-            shared = np.intersect1d(nodes[a], nodes[b])
-            if len(shared):
-                links.setdefault(a, set()).add(b)
-                links.setdefault(b, set()).add(a)
-                if outside[whole[shared]].all():
-                    joined[a, b] = whole[shared]
-    for c in contacts:
-        slave, master = index[c["slave"]], index[c["master"]]
-        part, todo = {slave}, [slave]
-        while todo:
-            for k in links.get(todo.pop(), ()):
-                if k not in part:
-                    part.add(k)
-                    todo.append(k)
-        if master not in part:
-            continue
-        inside = sorted((a, b) for a, b in joined if a in part and b in part)
-        pairs = [[c["slave"], c["master"]] if {a, b} == {slave, master} else [mesh.bodies[a], mesh.bodies[b]]
-                 for a, b in inside]
-        at = np.unique(np.concatenate([joined[k] for k in inside])) if inside else np.zeros(0, dtype=np.int64)
-        touching = np.isin(parent.cells, at).any(axis=1)
-        names = [parent.bodies[i] for i in left if np.any(touching & (parent.regions == i))]
-        listed = ", ".join(names) or "a left-out body"
-        through = "; ".join(f"{a} and {b}" for a, b in pairs)
-        return _refused("CAD_STRUCTURE", f"Bodies {c['slave']} and {c['master']} are set in contact ({c['tag']}) but "
-                        f"their meshes are joined where {through} meet {listed}, which the study leaves out, so the "
-                        f"contact cannot be solved. Add {listed} to the study's bodies and set the bond between "
-                        f"{listed} and one body of each of those pairs to contact or separated: adding {listed} alone "
-                        "puts the pair inside one group of bonded bodies where both are bonded to it.",
-                        reason="contact_shared_edge", pair=c["tag"], bodies=[c["slave"], c["master"]], joined=pairs,
-                        left_out=names)
-    return None
 
 
 def listed_record(result, mesh, inputs):
